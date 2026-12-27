@@ -1,0 +1,13 @@
+{
+  "name": "agent-plainsight",
+  "version": "0.0.1",
+  "private": true,
+  "description": "See what your Claude Code agents are doing, in plain words.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "agents": "node src/list.mjs",
+    "test": "node --test"
+  }
+}
