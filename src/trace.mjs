@@ -19,7 +19,7 @@ export class Trace {
     this.offset = 0; this.rest = []; this.restSize = 0
     this.steps = []; this.byId = new Map(); this.answers = new Map()
     this.first = null; this.last = null; this.task = ''; this.model = null; this.cwd = null
-    this.apiError = null; this.ended = false; this.unpriced = new Set(); this.rev = 0; this.damaged = 0
+    this.agent = null; this.apiError = null; this.ended = false; this.unpriced = new Set(); this.rev = 0; this.damaged = 0
   }
 
   /** Reads what is new, up to `max` bytes, so a huge file never blocks the window. True when there is nothing left. */
@@ -54,6 +54,7 @@ export class Trace {
 
   #line(bytes, at) {
     let d; try { d = JSON.parse(bytes.toString('utf8')) } catch { this.damaged++; return }
+    if (d?.type === 'agent-setting' && typeof d.agentSetting === 'string') this.agent = d.agentSetting.slice(0, 80)   // started as one agent: claude --agent <name>
     // other kinds of line repeat the same content: counting them would double everything
     if ((d?.type !== 'assistant' && d?.type !== 'user') || !d.message) return
     const t = Date.parse(d.timestamp) / 1000

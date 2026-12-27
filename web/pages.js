@@ -1,76 +1,20 @@
-// The pages around a job: today, all the jobs, stumbles, spending and connecting Claude.
-import { $, MODELS, copyLine, dayKey, dayName, h, hint, hour, icon, many, num, pill, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
-import { bad, data, get, isLive, sorted } from './net.js'
+// The other pages: Claude directing, stumbles, comparing agents, spending, learning and connecting.
+import { MODELS, copyLine, dayKey, dayName, faceOf, h, hint, hour, icon, many, nameOf, num, pill, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
+import { bad, data, get, inScope, isLive, prefs, setPref, sorted } from './net.js'
+import { team } from './flow.js'
 import { LINE, lang, t } from './text.js'
 import { phrase } from './words.js'
 
 const link = (r, n) => `#/job/${r.key}${n == null ? '' : `/${n}`}`
 const since = (days) => (days ? Date.now() / 1000 - days * 86400 : 0)
-const doing = (r) => (r.last ? phrase(r.last, lang).split('\n')[0] : '')
-
-function row(r, child) {
-  return h('a', { class: `row ${child ? 'child' : ''}`, href: link(r) },
-    h('span', { class: `dot st-${r.state}` }, r.state === 'working' ? h('i', { class: 'pulse' }) : icon(r.state)),
-    h('span', { class: 'what' }, h('b', {}, titleOf(r)), h('small', {}, [r.kind === 'agent' ? typeOf(r) : t('conversation'), child ? null : r.project, r.state === 'done' || r.state === 'open' ? null : t(r.state)].filter(Boolean).join(' · '))),
-    trail(r.trail), h('span', { class: `n ${r.fails.length ? 'some' : ''}` }, r.fails.length ? many('stumbles', r.fails.length) : ''), h('span', { class: 'n' }, span(r.active)), h('span', { class: 'n' }, usd(r.usd)))
-}
-const blank = (go) => h('div', { class: 'blank' }, h('h1', {}, t('emptyT')), h('p', {}, t('empty')), h('button', { class: 'main', onclick: () => go('sample') }, t('seeSample')))
-
-// ---------- today
-export function today(root, go) {
-  const all = sorted()
-  if (!all.length) return root.replaceChildren(data.pending ? h('p', { class: 'wait' }, t('reading', { n: num(data.pending) })) : blank(go))
-  const live = all.filter((r) => isLive(r) || r.state === 'quiet'), agents = live.filter((r) => r.kind === 'agent' && isLive(r)), week = all.filter((r) => r.updated > since(7))
-  const falls = week.reduce((a, r) => a + r.fails.filter((f) => f.t > since(7)).length, 0), money = h('span', {}, '…')
-  const line = t('week', { jobs: many('jobs', week.length), stumbles: many('stumbles', falls), usd: '\u0000' }).split('\u0000')
-  const worth = [...week.filter(bad), ...week.filter((r) => !bad(r) && r.fails.length > 1).sort((a, b) => b.fails.length - a.fails.length)].slice(0, 4)
-  const groups = [], used = new Set()
-  for (const r of all) {
-    const top = r.kind === 'agent' ? data.rows.get(r.session) || r : r
-    if (used.has(top.key)) continue
-    used.add(top.key); groups.push(top); if (groups.length === 8) break
-  }
-  root.replaceChildren(h('div', { class: 'page' },
-    h('header', { class: 'top' }, h('h1', {}, agents.length > 1 ? t('nowN', { n: agents.length }) : agents.length ? t('now1') : live.some(isLive) ? t('nowS') : t('now0')), h('p', { class: 'lead' }, line[0], money, line[1])),
-    live.length > 0 && h('section', {}, h('h2', {}, t('workingNow')), h('div', { class: 'lives' }, live.slice(0, 6).map((r) => h('a', { class: 'live', href: link(r) }, h('div', { class: 'bar' }, pill(r.state), h('small', {}, span(r.active))), h('h3', {}, titleOf(r)), h('p', { class: `doing k-${r.last?.kind || ''}` }, icon(r.last?.kind || 'talk'), h('span', {}, doing(r))), trail(r.trail, { width: 320, height: 40 }))))),
-    h('section', {}, h('h2', {}, t('worth')), h('p', { class: 'dim' }, worth.length ? t('worthWhy') : t('noWorth')),
-      h('div', { class: 'worths' }, worth.map((r) => { const f = r.fails.at(-1); return h('a', { class: 'worthy', href: link(r, bad(r) ? null : f?.n) }, h('h3', {}, titleOf(r)), h('p', {}, bad(r) ? t(`h_${r.state}`) : `${many('stumbles', r.fails.length)}. ${t('causes')[f.why][0]}.`), trail(r.trail, { width: 240 }), h('span', { class: 'go' }, bad(r) ? t('seeJob') : t('seeMoment'), icon('next'))) }))),
-    h('section', {}, h('h2', {}, t('latest')), h('p', { class: 'dim' }, t('latestWhy')),
-      h('div', { class: 'table' }, groups.map((g) => [row(g), all.filter((r) => r.session === g.key && r !== g).sort((a, b) => a.start - b.start).slice(-6).map((r) => row(r, true))])),
-      h('a', { class: 'button', href: '#/jobs' }, t('all')))))
-  spend().then((m) => { const from = dayKey(since(7)); money.textContent = usd(m.filter((x) => x[0] >= from).reduce((a, x) => a + x[2], 0)) }).catch(() => {})
-}
-
-// ---------- all the jobs
-const F = { q: '', kind: 'all', project: '', bad: false, max: 80 }
-export function jobs(root, go, again) {
-  if (!data.rows.size) return today(root, go)
-  const list = () => {
-    const q = F.q.toLowerCase(), found = sorted().filter((r) => (F.kind === 'all' || r.kind === F.kind) && (!F.project || r.project === F.project) && (!F.bad || r.fails.length || bad(r)) && (!q || `${titleOf(r)} ${r.project} ${r.type || ''} ${typeOf(r)} ${r.task}`.toLowerCase().includes(q)))
-    const out = []; let day = null
-    for (const r of found.slice(0, F.max)) { const d = dayKey(r.updated); if (d !== day) out.push(h('h2', { class: 'day' }, dayName(day = d))); out.push(row(r)) }
-    $('found').replaceChildren(...(found.length ? out : [h('p', { class: 'dim' }, t('none'))]), found.length > F.max ? h('button', { onclick: () => { F.max += 200; list() } }, t('more', { n: Math.min(200, found.length - F.max) })) : '')
-  }
-  if (again && $('found')) return list()
-  const projects = [...new Set(sorted().map((r) => r.project))], kinds = h('div')
-  const kindSeg = () => kinds.replaceChildren(seg([['all', t('kindAll')], ['agent', t('kindAgent')], ['session', t('kindSession')]], F.kind, (v) => { F.kind = v; kindSeg(); list() }))
-  if (!projects.includes(F.project)) F.project = ''
-  root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('jobs'))),
-    h('div', { class: 'filters' }, h('input', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), value: F.q, oninput: (e) => { F.q = e.target.value; list() } }), kinds,
-      h('select', { 'aria-label': t('anyProject'), onchange: (e) => { F.project = e.target.value; list() } }, h('option', { value: '' }, t('anyProject')), projects.map((p) => h('option', { value: p, selected: p === F.project }, p))),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: F.bad, onchange: (e) => { F.bad = e.target.checked; list() } }), t('onlyBad'))),
-    h('div', { id: 'found', class: 'table' })))
-  kindSeg(); list()
-}
 
 const periods = (value, pick) => seg([[7, t('d7')], [30, t('d30')], [0, t('dAll')]], value, pick)
 
 // ---------- stumbles
 let stDays = 7
 export function stumbles(root, go) {
-  if (!data.rows.size) return today(root, go)
   const by = new Map()
-  for (const r of data.rows.values()) for (const f of r.fails) if (f.t > since(stDays)) { if (!by.has(f.why)) by.set(f.why, []); by.get(f.why).push([r, f]) }
+  for (const r of sorted()) for (const f of r.fails) if (f.t > since(stDays)) { if (!by.has(f.why)) by.set(f.why, []); by.get(f.why).push([r, f]) }
   const causes = [...by].sort((a, b) => b[1].length - a[1].length), max = causes[0]?.[1].length || 1
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('stT')), h('p', { class: 'lead' }, t('stP')), periods(stDays, (v) => { stDays = v; stumbles(root, go) })),
     causes.length ? h('div', { class: 'causes' }, causes.map(([why, list]) => { const [name, means, doit] = t('causes')[why]; return h('article', { class: 'cause' },
@@ -86,8 +30,7 @@ export async function spend() {
   return cache.list
 }
 export async function spending(root, go) {
-  if (!data.rows.size) return today(root, go)
-  const mode = data.mode, list = await spend().catch(() => []); if (mode !== data.mode || !location.hash.startsWith('#/spend')) return
+  const mode = data.mode, list = (await spend().catch(() => [])).filter((x) => { const r = data.rows.get(x[1]); return r && inScope(r) }); if (mode !== data.mode || !location.hash.startsWith('#/spend')) return
   const firstDay = list.reduce((a, x) => (x[0] < a ? x[0] : a), dayKey(Date.now() / 1000)), days = []
   const d = new Date(); d.setHours(12, 0, 0, 0)
   const real = spDays || Math.max(1, Math.round((d - new Date(`${firstDay}T12:00`)) / 86400000) + 1), span0 = spDays || Math.min(180, Math.max(7, real))
@@ -97,7 +40,7 @@ export async function spending(root, go) {
   const group = (f) => { const m = new Map(); for (const x of inside) { const r = data.rows.get(x[1]); if (r) { const k = f(r, x[4]); m.set(k, (m.get(k) || 0) + x[2]) } } const a = [...m].sort((p, q) => q[1] - p[1]); return a.length > 7 ? [...a.slice(0, 6), [t('other'), a.slice(6).reduce((n, x) => n + x[1], 0)]] : a }
   const bars = (title, items) => h('section', { class: 'bars' }, h('h2', {}, title), items.map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, usd(v)), h('i', { style: { width: `${Math.max(0.5, v / (items[0][1] || 1) * 100)}%` } }))))
   const top = Math.max(...perDay.values(), 0.0001), nice = (() => { const p = 10 ** Math.floor(Math.log10(top)); return [1, 2, 5, 10].map((x) => x * p).find((x) => x >= top) })()
-  const limit = h('input', { type: 'number', min: 0, step: 1, value: localStorage.getItem('ps-limit') || '', 'aria-label': t('limit'), onchange: (e) => { const v = Math.max(0, Number(e.target.value) || 0); if (v) localStorage.setItem('ps-limit', v); else localStorage.removeItem('ps-limit') } })
+  const limit = h('input', { type: 'number', min: 0, step: 1, value: prefs.limit || '', 'aria-label': t('limit'), onchange: (e) => { const v = Math.max(0, Number(e.target.value) || 0); setPref('limit', v || null) } })
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('spT')), h('p', { class: 'lead' }, t('spP')), periods(spDays, (v) => { spDays = v; spending(root, go) })),
     h('section', { class: 'money' }, h('div', { class: 'sum' }, h('span', {}, t('total')), h('strong', {}, `≈ ${usd(total)}`), h('span', {}, `${usd(total / real)} ${t('dayAvg')}`), h('label', {}, t('limit'), h('span', { class: 'amount' }, lang === 'es' ? [limit, '$'] : ['$', limit]))),
       h('figure', {}, h('figcaption', {}, t('perDay')), h('div', { class: 'chart' }, h('div', { class: 'grid' }, [1, 0.5, 0].map((k) => h('span', {}, usd(nice * k)))),
@@ -114,4 +57,53 @@ export function connect(root) {
     h('section', {}, h('h2', {}, t('co2')), h('ul', { class: 'asks' }, t('coQ').map((q) => h('li', {}, q)))),
     h('section', {}, h('h2', {}, t('coOpen')), copyLine('/agent-plainsight:plainsight')),
     h('section', {}, h('h2', {}, t('coWhat')), h('p', { class: 'dim' }, t('coWhatP')))))
+}
+
+// ---------- Claude directing: its own work on the left, the agents it sent on the right
+let chosen = null
+export async function boss(root, go, again) {
+  const list = sorted().filter((r) => r.kind === 'session' && r.steps > 1).slice(0, 200)
+  if (!list.length) return root.replaceChildren(h('p', { class: 'wait' }, t('noBoss')))
+  if (!list.some((r) => r.key === chosen)) chosen = (list.find(isLive) || list.find((r) => r.counts[4]) || list[0]).key
+  const key = chosen, r = data.rows.get(key); if (again && root.dataset.boss === `${key}/${r.steps}/${r.state}`) return
+  const run = await get(`run/${key}`).catch(() => null); if (!run || key !== chosen || !location.hash.startsWith('#/boss')) return
+  root.dataset.boss = `${key}/${r.steps}/${r.state}`
+  const kids = sorted().filter((x) => x.kind === 'agent' && (x.session === key || (!x.session && x.project === r.project && x.start >= r.start && x.start <= r.end))), used = new Set(), blocks = []
+  let now = null
+  for (const x of run.steps) {
+    if (x.kind === 'you' || x.verb === 'say') { now = null; if (x.kind === 'you') blocks.push({ you: x }); continue }
+    if (!now || now.kids.length || x.t - now.end > 600) blocks.push(now = { steps: [], kids: [], end: x.t })
+    now.steps.push(x); now.end = Math.max(now.end, x.end || x.t)
+    for (const k of kids) if (!used.has(k.key) && (k.session ? k.call === x.id : x.kind === 'run' && k.start >= x.t - 1 && k.start <= (x.end || x.t + 60))) { used.add(k.key); now.kids.push(k) }
+  }
+  const work = (b) => { const n = b.steps.length, more = h('div', { class: 'did' }); const fill = (all) => more.replaceChildren(...(all ? b.steps : b.steps.slice(0, 3)).map((x) => h('a', { href: `#/job/${key}/${x.n}`, class: x.error ? 'fell' : '' }, icon(x.kind), h('span', {}, phrase(x, lang).split('\n')[0]))), !all && n > 3 ? h('button', { class: 'soft', onclick: () => fill(true) }, t('seeAll', { n: num(n) })) : ''); fill(false); return h('article', { class: 'block' }, h('header', {}, h('b', {}, t(n === 1 ? 'bossW1' : 'bossW', { n: num(n), t: span(b.end - b.steps[0].t) })), h('time', {}, hour(b.steps[0].t))), more) }
+  const sent = (k) => h('a', { class: `block sent ${bad(k) ? 'fell' : ''}`, href: `#/flow/${encodeURIComponent(k.type)}/${k.key}` }, h('header', {}, h('span', { class: 'face' }, icon(faceOf(k.type))), h('div', {}, h('b', {}, titleOf(k)), h('small', {}, `${typeOf(k)} · ${span(k.active)} · ${usd(k.usd)}`)), pill(k.state)), trail(k.trail, { width: 420, height: 22 }))
+  const show = blocks.slice(-80)
+  root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('bossT')), h('p', { class: 'lead' }, t('bossP')), h('select', { 'aria-label': t('conversation'), onchange: (e) => { chosen = e.target.value; boss(root, go) } }, list.map((x) => h('option', { value: x.key, selected: x.key === key }, `${titleOf(x)} · ${dayName(dayKey(x.updated), true)}`)))),
+    h('div', { class: 'relay' }, h('div', { class: 'who' }, h('span', { class: 'face white' }, icon('boss')), h('b', {}, 'Claude'), pill(r.state)), h('div', { class: 'who' }, h('span', { class: 'face' }, icon('team')), h('b', {}, t('kindAgent')), h('small', {}, used.size ? many('jobz', used.size) : t('noneSent'))),
+      show.map((b) => (b.you ? h('p', { class: 'asked' }, t('youAsk'), ' · ', hour(b.you.t)) : [work(b), h('div', { class: 'sents' }, b.kids.map(sent))])))))
+  if (isLive(r)) root.scrollTop = root.scrollHeight
+}
+
+// ---------- comparing agents
+let cmDays = 30, order = 1
+export function compare(root, go) {
+  const list = team().map((m) => { const rows = m.rows.filter((r) => r.updated > since(cmDays)), over = rows.filter((r) => !isLive(r)), n = rows.length, sum = (f) => rows.reduce((a, r) => a + f(r), 0); return { m, n, cut: over.filter(bad).length, over: over.length, falls: sum((r) => r.fails.length) / n, time: sum((r) => r.active) / n, cost: sum((r) => r.usd) / n, total: sum((r) => r.usd), rows } }).filter((x) => x.n)
+  const good = (x) => (x.over ? (x.over - x.cut) / x.over : 1), cols = [['c_jobs', (x) => x.n, num], ['c_done', good, (v) => `${Math.round(v * 100)} %`], ['c_falls', (x) => x.falls, (v) => num(Math.round(v * 10) / 10)], ['c_time', (x) => x.time, span], ['c_cost', (x) => x.cost, usd], ['c_total', (x) => x.total, usd]]
+  const by = Math.abs(order) - 1; list.sort((a, b) => (cols[by][1](b) - cols[by][1](a)) * Math.sign(order))
+  const sure = list.filter((x) => x.n >= 3), top = (f) => [...sure].sort((a, b) => f(b) - f(a))[0], says = [], all = list.reduce((a, x) => a + x.total, 0)
+  const f = top((x) => x.falls); if (f?.falls >= 0.5) { const c = {}; for (const r of f.rows) for (const y of r.fails) c[y.why] = (c[y.why] || 0) + 1; says.push([f, t('cmFall', { a: nameOf(f.m.type), n: num(Math.round(f.falls * 10) / 10), why: t('causes')[Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]][0].toLowerCase() })]) }
+  const c = top((x) => x.cut / x.n); if (c?.cut) says.push([c, t('cmCut', { a: nameOf(c.m.type), n: num(c.cut), m: num(c.over) })])
+  const m = top((x) => x.total); if (m && list.length > 1) says.push([m, t('cmCost', { a: nameOf(m.m.type), n: Math.round(m.total / all * 100) })])
+  root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('cmT')), h('p', { class: 'lead' }, t('cmP')), periods(cmDays, (v) => { cmDays = v; compare(root, go) })),
+    says.length ? h('div', { class: 'says' }, says.map(([x, text]) => h('a', { href: `#/flow/${encodeURIComponent(x.m.type)}` }, h('span', { class: 'face' }, icon(faceOf(x.m.type))), h('p', {}, text)))) : h('p', { class: 'dim' }, t('cmNone')),
+    list.length > 0 && h('table', { class: 'yard' }, h('thead', {}, h('tr', {}, h('th', {}, t('agent')), cols.map(([k], i) => h('th', { 'aria-sort': by === i ? (order > 0 ? 'descending' : 'ascending') : null }, h('button', { onclick: () => { order = by === i ? -order : i + 1; compare(root, go) } }, t(k), by === i ? (order > 0 ? ' ↓' : ' ↑') : ''))))),
+      h('tbody', {}, list.map((x) => h('tr', {}, h('th', {}, h('a', { href: `#/flow/${encodeURIComponent(x.m.type)}` }, h('span', { class: 'face' }, icon(faceOf(x.m.type))), h('span', {}, nameOf(x.m.type), x.n < 3 && h('small', {}, t('cmFew'))))), cols.map(([k, get, show]) => { const v = get(x), big = Math.max(...list.map(get)) || 1; return h('td', {}, show(v), h('i', { class: k === 'c_falls' ? 'red' : '', style: { width: `${v / big * 100}%` } })) })))))))
+}
+
+// ---------- learning what each piece is
+export function learn(root) {
+  const part = (id) => { const [name, what, why] = t('parts')[id]; return h('details', {}, h('summary', {}, h('span', { class: 'face' }, icon(id === 'team' ? 'agent' : id)), h('span', {}, h('b', {}, name), h('small', {}, what))), h('p', {}, why)) }
+  root.replaceChildren(h('div', { class: 'page narrow' }, h('header', { class: 'top' }, h('h1', {}, t('leT')), h('p', { class: 'lead' }, t('leP'))),
+    [['le1', ['order', 'agent']], ['le2', ['model', 'notes', 'guides', 'memory']], ['le3', ['read', 'look', 'web', 'run', 'write', 'team']], ['le4', ['permission', 'rules', 'tests', 'clock', 'money']], ['le5', ['files', 'report', 'you']]].map(([k, ids]) => h('section', { class: 'lesson' }, h('h2', {}, t(k)), ids.map(part)))))
 }

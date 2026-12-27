@@ -17,6 +17,8 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 
 /** Where a running window writes its address, readable only by its owner, so Claude can find it. */
 export const doorFile = () => path.join(process.env.PLAINSIGHT_HOME || path.join(os.homedir(), '.agent-plainsight'), 'window.json')
+const prefsFile = () => path.join(path.dirname(doorFile()), 'choices.json')
+const prefs = () => { try { const p = JSON.parse(fs.readFileSync(prefsFile(), 'utf8')); return p && typeof p === 'object' && !Array.isArray(p) ? p : {} } catch { return {} } }
 
 export async function serve({ home, port = 0, idle = 0, door = true } = {}) {
   const key = crypto.randomBytes(24).toString('hex'), keyBytes = Buffer.from(key)
@@ -45,6 +47,13 @@ export async function serve({ home, port = 0, idle = 0, door = true } = {}) {
 
     if (req.method === 'POST') {
       const b = await bodyOf(req)
+      if (what === 'prefs') {
+        // the address changes at each start, so a browser would forget: the choices of the window live in a small file
+        const now = prefs()
+        for (const [k, v] of Object.entries(b)) if (/^[a-z-]{1,24}$/.test(k)) { if (v === null) delete now[k]; else if (['string', 'number', 'boolean'].includes(typeof v)) now[k] = typeof v === 'string' ? v.slice(0, 200) : v }
+        fs.mkdirSync(path.dirname(prefsFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(prefsFile(), JSON.stringify(now), { mode: 0o600 })
+        return send(res, 200, now)
+      }
       if (what === 'show') {
         const row = b.key ? store.row(b.key) : store.find(b.find)
         if (!row) return send(res, 404, { error: 'not found' })
@@ -68,6 +77,8 @@ export async function serve({ home, port = 0, idle = 0, door = true } = {}) {
       if (req.headers['x-plainsight-from'] !== 'claude') seen = Date.now()
       return send(res, 200, { ...store.list(since), show: show && Date.now() - show.at < 120_000 ? show : null, claude: connected > 0, now: Date.now() / 1000 })
     }
+    if (what === 'team') return send(res, 200, store.team())
+    if (what === 'prefs') return send(res, 200, prefs())
     if (what === 'spend') return send(res, 200, store.spend())
     if (what === 'find') { const r = store.find(url.searchParams.get('q')); return r ? send(res, 200, { key: r.key }) : send(res, 404, { error: 'not found' }) }
     if (what === 'about') return send(res, 200, { version: VERSION, root: path.join(here, '..') })

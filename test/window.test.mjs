@@ -1,6 +1,7 @@
 // The window's server, the example and the door for Claude, all with invented agents.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -9,7 +10,7 @@ import readline from 'node:readline'
 import { after, before, test } from 'node:test'
 import { sample } from '../src/sample.mjs'
 import { serve } from '../src/server.mjs'
-import { Store } from '../src/store.mjs'
+import { Store, definition } from '../src/store.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-test-'))
 process.env.PLAINSIGHT_HOME = tmp
@@ -82,4 +83,39 @@ test('Claude lists, reads and takes the window to a moment', async () => {
     assert.equal((await tool('read_job', { job: 'zzz' })).isError, true)
     assert.ok((await ask('tools/call', { name: 'constructor' })).error)
   } finally { p.kill() }
+})
+
+test('the team: agents as their author wrote them, and the choices that survive a restart', async () => {
+  const team = await (await get('team')).json(), r = team.find((x) => x.type === 'reviewer')
+  assert.deepEqual(r.tools, ['Read', 'Grep', 'Edit', 'Bash', 'WebFetch']); assert.match(r.body, /Miga/)
+  const f = path.join(tmp, 'a.md'); fs.writeFileSync(f, '---\r\nname: "odd-one"\r\ndescription: >\r\n  Two\r\n  lines\r\ntools:\r\n  - Read\r\n  - Bash(git log:*)\r\n---\r\nBody')
+  assert.deepEqual({ ...definition(f) }, { type: 'odd-one', about: 'Two lines', model: null, tools: ['Read', 'Bash(git log:*)'], guides: [], body: 'Body' })
+  await post('prefs', { lang: 'es', bad: { a: 1 }, __proto__: null }); assert.deepEqual(await (await get('prefs')).json(), { lang: 'es' })
+})
+
+test('a conversation started as one agent belongs to that agent', async () => {
+  const home = fs.mkdtempSync(path.join(tmp, 'home-')), dir = path.join(home, 'projects/-x'); fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, '11111111-2222-4333-8444-555555555551.jsonl'), [{ type: 'agent-setting', agentSetting: 'painter' }, { type: 'user', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { content: 'Paint' } }].map((x) => JSON.stringify(x)).join('\n') + '\n')
+  const st = new Store(home); st.refresh(); while (st.pending) await new Promise(setImmediate)
+  const [r] = st.list().rows; assert.equal(r.kind, 'agent'); assert.equal(r.type, 'painter')
+})
+
+test('an agent started by itself without a closing answer was cut short', async () => {
+  const home = fs.mkdtempSync(path.join(tmp, 'home-')), dir = path.join(home, 'projects/-x'); fs.mkdirSync(dir, { recursive: true })
+  const job = (n, stop) => fs.writeFileSync(path.join(dir, `11111111-2222-4333-8444-55555555556${n}.jsonl`), [{ type: 'agent-setting', agentSetting: 'painter' }, { type: 'user', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { content: 'Paint' } },
+    { type: 'assistant', timestamp: '2026-12-01T10:00:05Z', message: { id: `m${n}`, model: 'claude-opus-5-6', stop_reason: stop, content: [stop === 'end_turn' ? { type: 'text', text: 'Done' } : { type: 'tool_use', id: `t${n}`, name: 'Read', input: { file_path: '/x/a' } }] } }].map((x) => JSON.stringify(x)).join('\n') + '\n')
+  job(1, 'end_turn'); job(2, 'tool_use')
+  const st = new Store(home); st.refresh(); while (st.pending) await new Promise(setImmediate)
+  assert.deepEqual(Object.fromEntries(st.list().rows.map((r) => [r.key.slice(-1), r.state])), { 1: 'done', 2: 'cut' })
+})
+
+test('every agent of the example is joined to the action that sent it', async () => {
+  const { rows } = await settled()
+  for (const a of rows.filter((r) => r.kind === 'agent')) { const run = await (await get(`run/${a.session}`)).json(); assert.ok(run.steps.some((x) => x.id === a.call), a.title) }
+})
+
+test('the engine of the Mac app says its address and leaves when the app closes', { timeout: 10_000 }, async (t) => {
+  const p = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, '--pipe'], { env: { ...process.env, PLAINSIGHT_HOME: path.join(tmp, 'app'), CLAUDE_CONFIG_DIR: path.join(tmp, 'none') } }); t.after(() => p.kill())
+  const [said] = await once(p.stdout, 'data'); assert.match(JSON.parse(said).url, /^http:\/\/127\.0\.0\.1:\d+\/#/)
+  p.stdin.end(); const [code] = await once(p, 'exit'); assert.equal(code, 0)
 })

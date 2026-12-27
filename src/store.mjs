@@ -1,4 +1,5 @@
 // Keeps a short summary of every agent and conversation. Works in small slices, so the window never waits for a big file.
+import fs from 'node:fs'
 import path from 'node:path'
 import { claudeHome, scan, sessionTitle, state } from './scan.mjs'
 import { Trace } from './trace.mjs'
@@ -21,6 +22,30 @@ function trail(steps) {
 }
 
 const last = (steps) => { const s = steps.findLast((x) => x.kind !== 'you'); return s ? { verb: s.verb, what: s.what.slice(0, 160), kind: s.kind } : null }
+
+function notes(dir, depth = 0) {
+  let found = []
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isFile() && e.name.endsWith('.md')) found.push(path.join(dir, e.name))
+      else if (e.isDirectory() && depth < 3) found = found.concat(notes(path.join(dir, e.name), depth + 1))
+    }
+  } catch { /* most projects have none */ }
+  return found.slice(0, 200)
+}
+/** One agent as its author wrote it: a short header between --- lines, then its instructions. */
+export function definition(file) {
+  let text; try { if (fs.statSync(file).size > 500_000) return null; text = fs.readFileSync(file, 'utf8') } catch { return null }
+  const m = text.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/); if (!m) return null
+  const head = {}; let key = null
+  for (const l of m[1].split(/\r?\n/)) {
+    const k = l.match(/^([\w-]+):\s*(.*)$/)
+    if (k) { key = k[1]; head[key] = /^[|>][+-]?$/.test(k[2]) ? '' : k[2] } else if (key && /^\s+\S/.test(l)) head[key] += `${/^\s*-\s/.test(l) ? ',' : ' '}${l.trim().replace(/^-\s+/, '')}`
+  }
+  const plain = (s) => String(s || '').trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim(), items = (s) => plain(s).replace(/^\[|\]$/g, '').split(',').map(plain).filter(Boolean)
+  const type = plain(head.name); if (!type) return null
+  return { type, about: plain(head.description).replace(/\\n/g, ' ').slice(0, 600), model: plain(head.model) || null, tools: head.tools === undefined ? null : items(head.tools).slice(0, 80), guides: items(head.skills).slice(0, 40), body: m[2].trim().slice(0, 30_000) }
+}
 
 export class Store {
   constructor(home = claudeHome()) {
@@ -78,7 +103,8 @@ export class Store {
   #state(f, row) {
     if (f.kind === 'agent') return state(f, row)
     if (f.open) return f.open.status === 'busy' ? 'working' : 'open'
-    return row.apiError ? 'error' : 'done'
+    if (row.apiError) return 'error'
+    return row.kind === 'agent' && !row.ended ? 'cut' : 'done'   // an agent started by itself always closes with an answer
   }
 
   #summary({ key, stamp, f }, t) {
@@ -90,10 +116,10 @@ export class Store {
       if (s.error) fails.push({ n: s.n, t: s.t, verb: s.verb, what: s.what, why: s.why })
     }
     const row = {
-      key, stamp, kind: f.kind, session: f.kind === 'agent' ? f.session : null, apiError: t.apiError, ended: t.ended,
-      title: f.kind === 'agent' ? f.title : sessionTitle(f.file) || f.open?.name || null, task: t.task.slice(0, 240), type: f.type || null, model: t.model || f.model || null,
+      key, stamp, kind: t.agent ? 'agent' : f.kind, session: f.kind === 'agent' ? f.session : null, call: f.call || null, apiError: t.apiError, ended: t.ended,
+      title: f.kind === 'agent' ? f.title : sessionTitle(f.file) || f.open?.name || null, task: t.task.slice(0, 240), type: f.type || t.agent || (f.kind === 'agent' ? 'general-purpose' : null), model: t.model || f.model || null,
       project: path.basename(t.cwd || '') || f.project, cwd: t.cwd, start: t.first, end: t.last, updated: f.updated, active: t.active(),
-      steps: t.steps.length, counts, files: files.size, fails, trail: trail(t.steps), last: last(t.steps), usd: sum.usd, tokens: sum.tokens, priced: sum.priced,
+      steps: t.steps.length, counts, files: files.size, fails, trail: trail(t.steps), last: last(t.steps), usd: sum.usd, tokens: sum.tokens, memory: sum.memory, guides: t.steps.filter((s) => s.verb === 'skill').length, priced: sum.priced,
       money: [...t.answers].map(([id, a]) => [id, a.t, a.usd, a.prompt + a.out, a.model]), rev: ++this.rev,
     }
     row.state = this.#state(f, row)
@@ -145,6 +171,16 @@ export class Store {
   #file(key) {
     const [sid, agent] = key.split('.'), { sessions, agents } = scan(this.home)
     return (agent ? agents.find((a) => a.session === sid && a.id === agent) : sessions.find((s) => s.id === sid))?.file
+  }
+
+  /** The agents this person has written: .claude/agents of every project seen, and the ones that serve everywhere. */
+  team() {
+    if (this.defs && Date.now() - this.defs.at < 10_000) return this.defs.list
+    const list = [], places = new Map([[path.join(this.home, 'agents'), null]])
+    for (const r of this.rows.values()) if (r.cwd && path.isAbsolute(r.cwd)) places.set(path.join(r.cwd, '.claude/agents'), path.basename(r.cwd))
+    for (const [dir, project] of places) for (const file of notes(dir)) { const d = definition(file); if (d) list.push({ ...d, project }) }
+    this.defs = { at: Date.now(), list }
+    return list
   }
 
   row(key) { return this.rows.get(key) || null }

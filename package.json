@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node src/cli.mjs",
+    "app": "bash app/build.sh",
     "agents": "node src/list.mjs",
     "test": "node --test"
   },
@@ -19,6 +20,7 @@
   "files": [
     "src",
     "web",
+    "app",
     ".claude-plugin",
     "skills"
   ]

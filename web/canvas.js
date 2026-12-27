@@ -1,0 +1,46 @@
+// A canvas with pieces joined by lines, to move and zoom like in the workflow editors. It knows nothing about agents.
+import { h, s } from './ui.js'
+import { t } from './text.js'
+
+const LOW = 0.3, HIGH = 1.7, FIT = 1.2
+export function canvas(host) {
+  const wires = s('svg', { class: 'wires', 'aria-hidden': 'true' }), world = h('div', { class: 'world' }, wires), view = h('div', { class: 'view' }, world), nodes = new Map(), paths = new Map()
+  const tip = s('marker', { id: 'arrow', viewBox: '0 0 8 8', refX: 6.5, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, s('path', { d: 'M0 0L8 4L0 8z' })), dot = s('circle', { r: 7, class: 'dot' })
+  let k = 1, x = 0, y = 0, moved = false, drag = null, box = null
+  const draw = () => { world.style.transform = `translate(${x}px,${y}px) scale(${k})`; view.style.backgroundSize = `${22 * k}px ${22 * k}px`; view.style.backgroundPosition = `${x}px ${y}px` }
+  const grow = (a, b, w, H) => { box = box ? [Math.min(box[0], a), Math.min(box[1], b), Math.max(box[2], a + w), Math.max(box[3], b + H)] : [a, b, a + w, b + H] }
+  function fit() {
+    const w = view.clientWidth, H = view.clientHeight; if (!box || !w || !H) return
+    const [a, b, c, d] = box, pad = 28, foot = 34; moved = false
+    k = Math.max(LOW, Math.min(FIT, (w - pad * 2) / (c - a), (H - foot - pad * 2) / (d - b))); x = (w - (a + c) * k) / 2; y = (H - foot - (b + d) * k) / 2; draw()
+  }
+  function zoom(to, px = view.clientWidth / 2, py = view.clientHeight / 2) { const n = Math.max(LOW, Math.min(HIGH, to)); x = px - (px - x) * n / k; y = py - (py - y) * n / k; k = n; moved = true; draw() }
+  const spot = (e) => { const r = view.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+  view.addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('button,a')) return; drag = [e.clientX - x, e.clientY - y]; view.setPointerCapture(e.pointerId); view.classList.add('held') })
+  view.addEventListener('pointermove', (e) => { if (drag) { x = e.clientX - drag[0]; y = e.clientY - drag[1]; moved = true; draw() } })
+  for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, () => { drag = null; view.classList.remove('held') })
+  view.addEventListener('wheel', (e) => { e.preventDefault(); if (e.ctrlKey || e.metaKey) zoom(k * Math.exp(-e.deltaY / 180), ...spot(e)); else { x -= e.deltaX; y -= e.deltaY; moved = true; draw() } }, { passive: false })
+  let k0 = 1   // the Mac window reports a pinch in its own way
+  view.addEventListener('gesturestart', (e) => { e.preventDefault(); k0 = k }); view.addEventListener('gesturechange', (e) => { e.preventDefault(); zoom(k0 * e.scale, ...spot(e)) })
+  host.append(view, h('div', { class: 'zoomer' }, h('button', { 'aria-label': t('zoomIn'), title: t('zoomIn'), onclick: () => zoom(k * 1.2) }, '+'), h('button', { 'aria-label': t('zoomOut'), title: t('zoomOut'), onclick: () => zoom(k / 1.2) }, '−'), h('button', { onclick: fit }, t('fit'))))
+  const sizes = new ResizeObserver(() => { if (!moved) fit() }); sizes.observe(view)
+  wires.append(tip, dot); dot.style.display = 'none'
+  return {
+    fit, dot, end: () => sizes.disconnect(),
+    zone(cls, x0, y0, w, H, title, note) { const e = h('div', { class: `zone ${cls}` }, h('p', {}, h('b', {}, title), note && [' ', h('span', {}, note)])); e.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${H}px`; world.prepend(e); grow(x0, y0, w, H); return e },
+    put(id, e, x0, y0, w, H, room = 0) { e.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${H}px`; nodes.set(id, e); world.append(e); grow(x0, y0, w, H + room); return e },
+    line(id, d, cls = '') { const p = s('path', { d, class: `wire ${cls}` }); paths.set(id, p); wires.insertBefore(p, dot); return p },
+    node: (id) => nodes.get(id), path: (id) => paths.get(id), nodes: () => nodes,
+    /** Keeps a piece in sight when the card on the right would cover it. */
+    reveal(id, right) { const e = nodes.get(id); if (!e) return; const r = e.getBoundingClientRect(), v = view.getBoundingClientRect(), over = r.right + 20 - (v.right - right); if (over > 0) { x -= over; moved = true; draw() } },
+  }
+}
+export const across = (x1, y1, x2, y2) => { const c = Math.max(20, (x2 - x1) / 2); return `M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}` }
+export const down = (x1, y1, x2, y2) => { const c = (y2 - y1) / 2; return `M${x1} ${y1}C${x1} ${y1 + c} ${x2} ${y2 - c} ${x2} ${y2}` }
+/** Straight stretches with round corners through the given points. */
+export function road(pts, r = 14) {
+  const cut = (a, b) => { const n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, m = Math.min(r, n / 2); return [a[0] + (b[0] - a[0]) / n * m, a[1] + (b[1] - a[1]) / n * m] }
+  let d = `M${pts[0].join(' ')}`
+  for (let i = 1; i < pts.length - 1; i++) d += `L${cut(pts[i], pts[i - 1]).join(' ')}Q${pts[i].join(' ')} ${cut(pts[i], pts[i + 1]).join(' ')}`
+  return `${d}L${pts.at(-1).join(' ')}`
+}

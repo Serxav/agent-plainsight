@@ -1,11 +1,12 @@
 // The first pages: what this is, what it answers, what it is good for, and how to begin.
 import { $, LANES, copyLine, h, icon, s } from './ui.js'
+import { setPref } from './net.js'
 import { LINE, lang, setLang, t } from './text.js'
 
 let page = 0, moved = false
 export function intro(go, at = 0) {
   page = at; moved = false
-  const box = $('intro'), end = (mode) => { localStorage.setItem('ps-intro', '1'); box.hidden = true; $('shell').inert = false; go(mode) }
+  const box = $('intro'), end = (mode) => { setPref('intro', true); box.hidden = true; $('shell').inert = false; go(mode) }
   const pages = [
     () => [h('div', { class: 'hero' }, score()), h('h1', {}, t('i1T')), h('p', {}, t('i1P'))],
     () => [h('h1', {}, t('i2T')), h('div', { class: 'four' }, t('i2').map(([q, a], i) => h('div', {}, icon(['look', 'stumbles', 'unknown', 'spend'][i]), h('h2', {}, q), h('p', {}, a))))],
@@ -14,7 +15,7 @@ export function intro(go, at = 0) {
   ]
   const draw = () => {
     const last = page === pages.length - 1
-    box.replaceChildren(h('div', { class: 'bar' }, h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), t('name')), h('div', { class: 'seg' }, ['en', 'es'].map((l) => h('button', { 'aria-pressed': String(l === lang), onclick: () => { setLang(l); draw() } }, l === 'en' ? 'English' : 'Español'))), h('button', { class: 'quiet', onclick: () => end('mine') }, t('skip'))),
+    box.replaceChildren(h('div', { class: 'bar' }, h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), t('name')), h('div', { class: 'seg' }, ['en', 'es'].map((l) => h('button', { 'aria-pressed': String(l === lang), onclick: () => { setLang(l); setPref('lang', l); draw() } }, l === 'en' ? 'English' : 'Español'))), h('button', { class: 'quiet', onclick: () => end('mine') }, t('skip'))),
       h('div', { class: 'sheet', 'aria-live': 'polite' }, pages[page]()),
       h('div', { class: 'foot' }, h('div', { class: 'dots', 'aria-label': t('of', { n: page + 1, m: pages.length }) }, pages.map((_, i) => h('button', { 'aria-current': i === page ? 'step' : null, 'aria-label': t('of', { n: i + 1, m: pages.length }), onclick: () => { page = i; draw() } }))),
         page > 0 && h('button', { onclick: () => { page--; draw() } }, t('back')),

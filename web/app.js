@@ -1,98 +1,115 @@
-// The shell: moves between pages, asks for news, and lets Claude point at things.
-import { $, h, icon, num, titleOf, usd, dayKey, tipOff } from './ui.js'
-import { bad, data, isLive, refresh, swap } from './net.js'
+// The shell: the team on the left, the pages above, the timeline below. It asks for news and lets Claude point at things.
+import { $, dayKey, faceOf, h, icon, nameOf, num, tipOff, titleOf, usd } from './ui.js'
+import { data, get, isLive, loadPrefs, prefs, refresh, setPref, swap } from './net.js'
 import { lang, setLang, t } from './text.js'
-import * as job from './job.js'
+import * as flow from './flow.js'
+import * as jobs from './jobs.js'
 import * as pages from './pages.js'
+import * as player from './player.js'
 import { intro } from './intro.js'
 
-const PAGES = ['today', 'jobs', 'stumbles', 'spend', 'connect']
-let shown = '', lost = 0, lastPaint = 0, late = null
+const PAGES = ['flow', 'boss', 'jobs', 'stumbles', 'compare', 'spend', 'learn', 'connect']
+const native = window.webkit?.messageHandlers?.plainsight   // inside the Mac app
+let shown = '', lost = 0, lastPaint = 0, late = null, teamAt = 0
 
-const route = () => { const [, page, key, n] = location.hash.split('/'); return { page: PAGES.includes(page) || page === 'job' ? page : 'today', key, n: n === undefined ? undefined : Number(n) } }
+const route = () => { const [, page, a, b, c] = location.hash.split('/'); if (page === 'job') return { page: 'jobs', key: a, n: b === undefined ? undefined : Number(b) }; return { page: PAGES.includes(page) ? page : 'flow', type: page === 'flow' && a ? decodeURIComponent(a) : null, key: b, n: c === undefined ? undefined : Number(c) } }
 function go(where) {
-  if (where === 'sample' || where === 'mine') { mode(where === 'sample' ? lang : 'mine'); where = 'today' }
-  if (location.hash === `#/${where}`) draw(); else location.hash = `#/${where}`
+  if (where === 'sample' || where === 'mine') { mode(where === 'sample' ? lang : 'mine'); where = 'flow' }
+  if (location.hash === `#/${where}`) { shown = ''; draw() } else location.hash = `#/${where}`
 }
-function mode(m) { if (data.mode === m) return; job.close(); shown = ''; swap(m); sessionStorage.setItem('ps-mode', m); side(); tick(true) }
+function mode(m) { if (data.mode === m) return; player.close(); flow.leave(); shown = ''; teamAt = 0; swap(m); data.scope = m === 'mine' ? prefs.project || '' : ''; sessionStorage.setItem('ps-mode', m); side(); news() }
 
+// ---------- the frame
 function side() {
-  const at = route().page, sample = data.mode !== 'mine'
-  const alerts = localStorage.getItem('ps-alerts') === '1' && window.Notification?.permission === 'granted'
-  $('side').replaceChildren(h('a', { class: 'brand', href: '#/today' }, h('img', { src: 'icon.svg', alt: '' }), h('span', {}, t('name'))),
-    h('nav', {}, PAGES.map((p) => h('a', { href: `#/${p}`, 'aria-current': p === at || (at === 'job' && p === 'jobs') ? 'page' : null }, icon(p), t(p)))),
-    h('div', { class: 'low' },
-      data.pending > 0 && data.ready && h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })),
+  const { page, type } = route(), sample = data.mode !== 'mine', people = data.ready ? flow.team() : [], projects = [...new Set([...data.rows.values()].map((r) => r.project))].sort((a, b) => a.localeCompare(b)), box = $('side'), keep = box.querySelector('.team')?.scrollTop || 0
+  const line = (href, face, name, on, live, cls = '') => h('a', { href, class: cls, 'aria-current': on ? 'page' : null }, h('span', { class: 'face' }, icon(face)), h('span', { class: 'nm' }, name), live && h('i', { class: 'pulse' }))
+  const live = [...data.rows.values()].filter((r) => isLive(r) && r.kind === 'agent').length, today = dayKey(Date.now() / 1000), n = [...data.rows.values()].filter((r) => r.kind === 'agent' && dayKey(r.start) === today).length
+  box.replaceChildren(h('a', { class: 'brand', href: '#/flow' }, h('img', { src: 'icon.svg', alt: '' }), t('name')),
+    projects.length < 2 ? '' : h('select', { 'aria-label': t('which'), onchange: (e) => { data.scope = e.target.value; setPref('project', data.scope || null); player.close(); shown = ''; if (type) location.hash = '#/flow'; side(); draw() } }, h('option', { value: '' }, t('allProjects')), projects.map((p) => h('option', { value: p, selected: p === data.scope }, p))),
+    h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
+      flow.TRADES.map((g) => { const list = people.filter((m) => m.trade === g); return list.length ? [h('h3', {}, t(`g_${g}`)), list.map((m) => line(`#/flow/${encodeURIComponent(m.type)}`, faceOf(m.type), nameOf(m.type), type === m.type, m.rows.some(isLive), m.rows.length ? '' : 'never'))] : null })),
+    h('div', { class: 'low' }, data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${n === 1 ? t('jobs1') : t('jobsN', { n: num(n) })}`),
       sample && h('p', { class: 'fine note' }, t('sampleNote')),
-      h('div', { class: 'seg', role: 'group' }, h('button', { 'aria-pressed': String(!sample), onclick: () => go('mine') }, t('mine')), h('button', { 'aria-pressed': String(sample), onclick: () => go('sample') }, t('sample'))),
-      h('div', { class: 'tools' },
-        window.Notification && h('button', { class: 'round', 'aria-pressed': String(alerts), title: alerts ? t('alertsOn') : t('alertsOff'), 'aria-label': alerts ? t('alertsOn') : t('alertsOff'), onclick: alertsToggle }, icon('bell')),
-        h('button', { class: 'round', title: t('theme'), 'aria-label': t('theme'), onclick: () => { const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark'); theme(dark ? 'light' : 'dark'); shown = ''; draw() } }, icon('theme')),
-        h('button', { class: 'round', title: t('intro'), 'aria-label': t('intro'), onclick: () => intro(go) }, icon('intro')),
-        h('button', { class: 'round word', lang: lang === 'es' ? 'en' : 'es', 'aria-label': lang === 'es' ? 'English' : 'Español', onclick: () => { setLang(lang === 'es' ? 'en' : 'es'); shown = ''; if (data.mode !== 'mine') { mode(lang) ; if (route().page === 'job') location.hash = '#/today' } side(); draw() } }, lang === 'es' ? 'EN' : 'ES'))))
+      h('div', { class: 'seg', role: 'group' }, h('button', { 'aria-pressed': String(!sample), onclick: () => go('mine') }, t('mine')), h('button', { 'aria-pressed': String(sample), onclick: () => go('sample') }, t('sample')))))
+  box.querySelector('.team').scrollTop = keep
 }
-const theme = (v) => { localStorage.setItem('ps-theme', v); document.documentElement.dataset.theme = v }
+function tabs() {
+  const at = route().page, other = lang === 'es' ? 'en' : 'es', on = !!prefs.alerts
+  $('tabs').replaceChildren(...PAGES.map((p) => h('a', { href: `#/${p}`, 'aria-current': p === at ? 'page' : null }, t(p))), h('span', { class: 'gap' }),
+    (native || window.Notification) && h('button', { class: 'round', 'aria-pressed': String(on), title: on ? t('alertsOn') : t('alertsOff'), 'aria-label': on ? t('alertsOn') : t('alertsOff'), onclick: alertsToggle }, icon('bell')),
+    h('button', { class: 'round', title: t('theme'), 'aria-label': t('theme'), onclick: () => { theme((document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark'); player.redraw() } }, icon('theme')),
+    h('button', { class: 'round', title: t('intro'), 'aria-label': t('intro'), onclick: () => intro(go) }, icon('intro')),
+    h('button', { class: 'round word', lang: other, 'aria-label': other === 'en' ? 'English' : 'Español', onclick: () => speak(other) }, other.toUpperCase()))
+}
+export function speak(l) { setLang(l); setPref('lang', l); player.close(); flow.leave(); shown = ''; $('main').replaceChildren(); if (data.mode !== 'mine') { mode(l); location.hash = '#/flow' } side(); tabs(); draw() }
+const theme = (v) => { setPref('theme', v); document.documentElement.dataset.theme = v; native?.postMessage({ kind: 'theme', text: v }) }
 
 function draw(again) {
-  const { page, key, n } = route(), root = $('main'), id = `${data.mode}/${page}/${key || ''}/${n ?? ''}`, moved = id !== shown
+  const { page, type, key, n } = route(), root = $('main'), id = `${data.mode}/${data.scope}/${page}/${type || ''}/${key || ''}/${n ?? ''}`, moved = id !== shown, was = shown.split('/')[2]
   tipOff()
-  if (page === 'job') {
-    if (!data.ready) return
-    if (moved) { shown = id; side(); if (job.current() === key && Number.isInteger(n)) job.jump(n); else { root.scrollTop = 0; job.open(root, key, n, go) } }
-    return
-  }
-  job.close(); shown = id
   if (!data.ready) return root.replaceChildren(h('p', { class: 'wait' }, t('loading')))
-  if (moved) root.scrollTop = 0
+  if (moved) { shown = id; tabs(); side(); if (was !== page) { root.replaceChildren(); root.scrollTop = 0; delete root.dataset.boss }; root.className = page }
+  if (page !== 'flow') flow.leave()
+  if (page !== 'flow' && page !== 'jobs') player.close()
+  if (!data.rows.size) { player.close(); flow.leave(); return root.replaceChildren(data.pending ? h('p', { class: 'wait' }, t('reading', { n: num(data.pending) })) : h('div', { class: 'blank' }, h('h1', {}, t('emptyT')), h('p', {}, t('empty')), h('button', { class: 'main', onclick: () => go('sample') }, t('seeSample')))) }
+  if (page === 'flow') { if (type) { if (moved) flow.drawAgent(root, type, key, n).catch(() => {}) } else flow.drawTeam(root); return }
+  if (page === 'jobs') return moved || !$('list') ? jobs.draw(root, key, n) : jobs.list()
   const top = root.scrollTop
-  if (page === 'today') pages.today(root, go); else if (page === 'jobs') pages.jobs(root, go, again && !moved); else if (page === 'stumbles') pages.stumbles(root, go); else if (page === 'spend') pages.spending(root, go); else pages.connect(root)
-  root.scrollTop = top
-  if (moved) side()
+  ;({ boss: pages.boss, stumbles: pages.stumbles, compare: pages.compare, spend: pages.spending, learn: pages.learn, connect: pages.connect })[page](root, go, again && !moved)
+  if (!moved && page !== 'boss') root.scrollTop = top
 }
 
 // ---------- news
-async function tick(once) {
-  try {
-    const r = await refresh(); lost = 0; $('toasts').querySelector('.lost')?.remove()
-    if (r) {
-      if (r.first) { shown = shown.startsWith('x') ? '' : shown; side(); route().page === 'job' ? (shown = '', draw()) : draw() }
-      else if (r.changed.length || r.claudeChanged || r.pendingChanged) { if (r.pendingChanged) side(); soon(r) }
-      if (!r.first && !data.pending) for (const x of r.changed) tell(r.before.get(x.key), x)
-      if (!r.first && r.changed.length) budget()
-      pointed()
-    }
-  } catch (e) { if (++lost === 3) $('toasts').append(h('div', { class: 'toast lost' }, t('closed'))) }
-  if (once !== true) setTimeout(tick, document.hidden ? 5000 : 1500)
+async function news() {
+  const r = await refresh(); if (!r) return
+  if (Date.now() - teamAt > 10_000 || r.first) { teamAt = Date.now(); const m = data.mode, list = await get('team').catch(() => []); if (m !== data.mode) return; data.team = list }
+  if (r.first) { shown = ''; side(); tabs(); draw() }
+  else if (r.changed.length || r.claudeChanged || r.pendingChanged) { side(); soon() }
+  if (!r.first && !data.pending) for (const x of r.changed) tell(r.before.get(x.key), x)
+  if (!r.first && r.changed.length) budget()
+  pointed()
 }
-/** While the history is being read there is news all the time: the page is redrawn at most every two seconds, never under the reader's hand. */
+async function tick() {
+  try { await news(); lost = 0; $('toasts').querySelector('.lost')?.remove() } catch { if (++lost === 3) $('toasts').append(h('div', { class: 'toast lost' }, t('closed'))) }
+  setTimeout(tick, document.hidden ? 5000 : 1500)
+}
+/** News arrive all the time while the history is read: pages are redrawn at most every two seconds, never under the reader's hand. */
 function soon() {
-  const p = route().page
-  if (p === 'job') return
-  const again = () => { late = null; if (route().page === 'job') return; if (route().page !== 'jobs' && (document.querySelector('#main :focus-visible, #main details[open]') || !getSelection().isCollapsed)) return; lastPaint = Date.now(); draw(true) }
-  if (!late) late = setTimeout(again, Math.max(0, 2000 - (Date.now() - lastPaint)))
+  const redraw = () => {
+    late = null
+    const { page, type } = route()
+    if (page === 'learn' || (page === 'flow' && (type || document.querySelector('.board .card, .view.held')))) return
+    if (page !== 'jobs' && (document.querySelector('#main :focus-visible, #main details[open]') || !getSelection().isCollapsed)) return
+    lastPaint = Date.now(); draw(true)
+  }
+  if (!late) late = setTimeout(redraw, Math.max(0, 2000 - (Date.now() - lastPaint)))
 }
 
 // ---------- Claude takes the window to a moment
 function pointed() {
-  const w = data.show
-  if (!w || String(w.id) + w.at === sessionStorage.getItem('ps-shown')) return
-  sessionStorage.setItem('ps-shown', String(w.id) + w.at)
-  if (data.mode !== 'mine') { mode('mine'); }
+  const w = data.show, id = w && String(w.id) + w.at
+  if (!w || id === sessionStorage.getItem('ps-shown')) return
+  sessionStorage.setItem('ps-shown', id)
+  if (data.mode !== 'mine') mode('mine')
+  const row = data.rows.get(w.key); if (row && data.scope && row.project !== data.scope) data.scope = ''
   $('intro').hidden = true; $('shell').inert = false
   location.hash = `#/job/${w.key}${w.n === null ? '' : `/${w.n}`}`
   const g = $('guide'); g.hidden = !w.note
   g.replaceChildren(h('b', {}, t('claude')), h('p', {}, w.note), h('button', { onclick: () => { g.hidden = true } }, t('gotIt')))
+  native?.postMessage({ kind: 'front' })
 }
 
 // ---------- alerts
 async function alertsToggle() {
-  if (localStorage.getItem('ps-alerts') === '1' && Notification.permission === 'granted') localStorage.removeItem('ps-alerts')
-  else if (await Notification.requestPermission() === 'granted') localStorage.setItem('ps-alerts', '1')
-  side()
+  if (prefs.alerts) setPref('alerts', null)
+  else if (native || await Notification.requestPermission() === 'granted') setPref('alerts', true)
+  tabs()
 }
 function say(text, href) {
   const e = h(href ? 'a' : 'div', { class: 'toast', href }, text); $('toasts').append(e); setTimeout(() => e.remove(), 9000)
-  if (localStorage.getItem('ps-alerts') === '1' && window.Notification?.permission === 'granted' && document.hidden) { const n = new Notification(t('name'), { body: text, icon: 'icon.svg' }); n.onclick = () => { focus(); if (href) location.hash = href; n.close() } }
+  if (!prefs.alerts) return
+  if (native) native.postMessage({ kind: 'alert', text })
+  else if (document.hidden && window.Notification?.permission === 'granted') { const n = new Notification(t('name'), { body: text, icon: 'icon.svg' }); n.onclick = () => { focus(); if (href) location.hash = href; n.close() } }
 }
 function tell(a, b) {
   if (!a || a.state === b.state || b.kind !== 'agent' || !(isLive(a) || a.state === 'quiet') || isLive(b)) return
@@ -100,16 +117,17 @@ function tell(a, b) {
 }
 let asked = 0
 async function budget() {
-  const limit = Number(localStorage.getItem('ps-limit')), day = dayKey(Date.now() / 1000)
-  if (!limit || data.mode !== 'mine' || data.pending || localStorage.getItem('ps-limit-day') === `${day}/${limit}` || Date.now() - asked < 30_000) return
+  const limit = Number(prefs.limit), day = dayKey(Date.now() / 1000)
+  if (!limit || data.mode !== 'mine' || data.pending || prefs['limit-day'] === `${day}/${limit}` || Date.now() - asked < 30_000) return
   asked = Date.now()
   const now = (await pages.spend()).filter((x) => x[0] === day).reduce((a, x) => a + x[2], 0)
-  if (now > limit) { localStorage.setItem('ps-limit-day', `${day}/${limit}`); say(t('limitHit', { usd: usd(limit), now: usd(now) }), '#/spend') }
+  if (now > limit) { setPref('limit-day', `${day}/${limit}`); say(t('limitHit', { usd: usd(limit), now: usd(now) }), '#/spend') }
 }
 
-setLang(lang)
-if (localStorage.getItem('ps-theme')) theme(localStorage.getItem('ps-theme'))
-const kept = sessionStorage.getItem('ps-mode'); if (kept && kept !== 'mine') swap(lang)
+await loadPrefs()
+setLang(prefs.lang === 'es' || prefs.lang === 'en' ? prefs.lang : lang)
+if (prefs.theme === 'light' || prefs.theme === 'dark') { document.documentElement.dataset.theme = prefs.theme; native?.postMessage({ kind: 'theme', text: prefs.theme }) }
+const kept = sessionStorage.getItem('ps-mode'); if (kept && kept !== 'mine') swap(lang); else data.scope = prefs.project || ''
 addEventListener('hashchange', () => draw())
-side(); draw(); tick()
-if (!localStorage.getItem('ps-intro')) intro(go)
+side(); tabs(); draw(); tick()
+if (!prefs.intro) intro(go)
