@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
+# Real agent traces never belong in this repository: only invented sample data does
+*.jsonl
+!sample/**/*.jsonl
