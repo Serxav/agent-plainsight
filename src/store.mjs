@@ -1,0 +1,158 @@
+// Keeps a short summary of every agent and conversation. Works in small slices, so the window never waits for a big file.
+import path from 'node:path'
+import { claudeHome, scan, sessionTitle, state } from './scan.mjs'
+import { Trace } from './trace.mjs'
+
+const SLICE = 8 * 1024 * 1024, KEEP = 4
+const TRAIL = 120                     // how many marks the small drawing of a job has at most
+export const LANES = ['read', 'web', 'run', 'write', 'agent']
+export const laneOf = (kind) => LANES.indexOf(kind === 'look' ? 'read' : kind)
+
+/** The small drawing of a job: one letter per step, lane 0-4, capital letter when it failed. */
+function trail(steps) {
+  const marks = steps.filter((s) => laneOf(s.kind) >= 0).map((s) => (s.error ? 'ABCDE' : 'abcde')[laneOf(s.kind)])
+  if (marks.length <= TRAIL) return marks.join('')
+  const out = []
+  for (let i = 0; i < TRAIL; i++) {
+    const part = marks.slice(Math.floor(i * marks.length / TRAIL), Math.floor((i + 1) * marks.length / TRAIL))
+    out.push(part.find((m) => m < 'a') || part[0])   // a failure is never hidden by its neighbours
+  }
+  return out.join('')
+}
+
+const last = (steps) => { const s = steps.findLast((x) => x.kind !== 'you'); return s ? { verb: s.verb, what: s.what.slice(0, 160), kind: s.kind } : null }
+
+export class Store {
+  constructor(home = claudeHome()) {
+    this.home = home; this.rows = new Map(); this.traces = new Map(); this.queue = []; this.rev = 1; this.reading = null
+    this.total = 0; this.timer = null
+  }
+
+  start(every = 2000) { this.refresh(); this.timer = setInterval(() => this.refresh(), every); this.timer.unref?.(); return this }
+  stop() { clearInterval(this.timer); this.timer = null; this.queue = [] }
+
+  /** Looks for new or changed files. Opening none of them, it is cheap enough to repeat every two seconds. */
+  refresh() {
+    const { sessions, agents } = scan(this.home), seen = new Set()
+    const files = [...agents.map((a) => ({ ...a, kind: 'agent' })), ...sessions.map((s) => ({ ...s, kind: 'session', sessionOpen: !!s.open }))]
+    const queued = new Set(this.queue.map((q) => q.key))
+    for (const f of files) {
+      const key = f.kind === 'agent' ? `${f.session}.${f.id}` : f.id
+      seen.add(key)
+      const row = this.rows.get(key), stamp = `${f.size}:${f.updated}:${f.finished}:${f.title}`
+      if (row?.stamp === stamp) {
+        const s = this.#state(f, row)
+        if (s !== row.state) { row.state = s; row.rev = ++this.rev }
+      } else if (this.reading?.key !== key) {
+        if (queued.has(key)) this.queue.splice(this.queue.findIndex((q) => q.key === key), 1)
+        this.queue.push({ key, stamp, f })
+      }
+    }
+    for (const k of this.rows.keys()) if (!seen.has(k)) { this.rows.delete(k); this.traces.delete(k); this.rev++; this.gone = this.rev }
+    this.queue.sort((a, b) => b.f.updated - a.f.updated)
+    this.total = files.length
+    if (!this.reading && this.queue.length) this.#work()
+  }
+
+  #work() {
+    const job = this.reading = this.queue.shift()
+    if (!job) return
+    const known = this.traces.get(job.key) || new Trace(job.f.file, { chapters: job.f.kind === 'session' })
+    const slice = () => {
+      let done = true
+      try { done = known.poll(SLICE) } catch { /* the file went away: the next look removes it */ }
+      if (!done) return setImmediate(slice)
+      this.#keep(job.key, known)
+      this.#summary(job, known)
+      this.reading = null
+      if (this.queue.length) setImmediate(() => { if (!this.reading) this.#work() })
+    }
+    setImmediate(slice)
+  }
+
+  #keep(key, trace) {
+    this.traces.delete(key); this.traces.set(key, trace)
+    if (this.traces.size > KEEP) this.traces.delete(this.traces.keys().next().value)
+  }
+
+  #state(f, row) {
+    if (f.kind === 'agent') return state(f, row)
+    if (f.open) return f.open.status === 'busy' ? 'working' : 'open'
+    return row.apiError ? 'error' : 'done'
+  }
+
+  #summary({ key, stamp, f }, t) {
+    const sum = t.totals(), counts = [0, 0, 0, 0, 0], fails = [], files = new Set()
+    for (const s of t.steps) {
+      const lane = laneOf(s.kind)
+      if (lane >= 0) counts[lane]++
+      if (s.kind === 'write' && s.target && !s.error) files.add(s.target)
+      if (s.error) fails.push({ n: s.n, t: s.t, verb: s.verb, what: s.what, why: s.why })
+    }
+    const row = {
+      key, stamp, kind: f.kind, session: f.kind === 'agent' ? f.session : null, apiError: t.apiError, ended: t.ended,
+      title: f.kind === 'agent' ? f.title : sessionTitle(f.file) || f.open?.name || null, task: t.task.slice(0, 240), type: f.type || null, model: t.model || f.model || null,
+      project: path.basename(t.cwd || '') || f.project, cwd: t.cwd, start: t.first, end: t.last, updated: f.updated, active: t.active(),
+      steps: t.steps.length, counts, files: files.size, fails, trail: trail(t.steps), last: last(t.steps), usd: sum.usd, tokens: sum.tokens, priced: sum.priced,
+      money: [...t.answers].map(([id, a]) => [id, a.t, a.usd, a.prompt + a.out, a.model]), rev: ++this.rev,
+    }
+    row.state = this.#state(f, row)
+    this.rows.set(key, row)
+  }
+
+  get pending() { return this.queue.length + (this.reading ? 1 : 0) }
+
+  /** What changed after `since`. Conversations where nothing happened are left out. */
+  list(since = 0) {
+    const rows = []
+    for (const r of this.rows.values()) {
+      if (r.rev <= since || !r.steps) continue
+      const { stamp, money, rev, apiError, ended, cwd, ...row } = r
+      rows.push({ ...row, apiError: apiError?.text || null })
+    }
+    return { rev: this.rev, all: !since || (this.gone || 0) > since, pending: this.pending, total: this.total, rows }
+  }
+
+  /** Money by day, row and model: a conversation can change model halfway. Continued conversations repeat old answers: each one is paid once, where it appeared first. */
+  spend() {
+    const seen = new Set(), out = []
+    for (const r of [...this.rows.values()].sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
+      const days = new Map()
+      for (const [id, t, usd, tokens, model] of r.money) {
+        if (seen.has(id)) continue
+        seen.add(id)
+        const d = new Date(t * 1000), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        const k = `${day} ${model}`, v = days.get(k) || [day, r.key, 0, 0, model]; v[2] += usd; v[3] += tokens; days.set(k, v)
+      }
+      out.push(...days.values())
+    }
+    return out
+  }
+
+  /** The whole trace of one row, up to date. Null while a big one is still being read. */
+  async trace(key) {
+    const row = this.rows.get(key)
+    let t = this.traces.get(key)
+    if (!t) {
+      const f = this.#file(key); if (!f) return null
+      t = new Trace(f, { chapters: !key.includes('.') })
+    }
+    while (!t.poll(SLICE)) await new Promise(setImmediate)
+    if (row) this.#keep(key, t)
+    return t
+  }
+
+  #file(key) {
+    const [sid, agent] = key.split('.'), { sessions, agents } = scan(this.home)
+    return (agent ? agents.find((a) => a.session === sid && a.id === agent) : sessions.find((s) => s.id === sid))?.file
+  }
+
+  row(key) { return this.rows.get(key) || null }
+
+  /** Finds a row by key, by the start of its id, or by words of its title. */
+  find(text) {
+    const q = String(text || '').toLowerCase().trim(), rows = [...this.rows.values()].filter((r) => r.steps).sort((a, b) => b.updated - a.updated)
+    if (!q) return rows.find((r) => r.kind === 'agent') || rows[0] || null
+    return this.rows.get(q) || rows.find((r) => r.key.split('.').pop().startsWith(q)) || rows.find((r) => `${r.title || ''} ${r.type || ''}`.toLowerCase().includes(q)) || null
+  }
+}

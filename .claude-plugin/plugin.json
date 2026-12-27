@@ -1,0 +1,13 @@
+{
+  "name": "agent-plainsight",
+  "version": "0.1.0",
+  "description": "A local window that shows what your agents did, where they failed, why, and what it cost. In plain words.",
+  "author": { "name": "Serxav" },
+  "homepage": "https://github.com/Serxav/agent-plainsight",
+  "repository": "https://github.com/Serxav/agent-plainsight",
+  "license": "MIT",
+  "keywords": ["agents", "subagents", "observability", "cost", "dashboard"],
+  "mcpServers": {
+    "plainsight": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp.mjs"] }
+  }
+}

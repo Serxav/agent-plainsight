@@ -7,14 +7,14 @@ const PHRASES = {
     list: 'Looks through the files', page: 'Opens the page {}', web: 'Searches the web: {}', ask: 'Asks another agent: {}',
     skill: 'Follows the guide {}', plan: 'Updates its to-do list', question: 'Asks you something', deliver: 'Hands in its work', gear: 'Gets a tool it needs', tool: 'Uses {}',
     test: 'Runs the tests', install: 'Installs what the project needs', save: 'Saves a version of the work',
-    publish: 'Uploads the work', run: 'Runs {}', does: '{}', say: '{}',
+    publish: 'Uploads the work', run: 'Runs {}', does: '{}', say: '{}', request: 'You asked: {}',
   },
   es: {
     look: 'Mira la imagen {}', read: 'Lee {}', write: 'Escribe {}', edit: 'Cambia {}', find: 'Busca «{}»',
     list: 'Mira qué archivos hay', page: 'Abre la página {}', web: 'Busca en internet: {}', ask: 'Encarga a otro agente: {}',
     skill: 'Sigue la guía {}', plan: 'Pone al día su lista de tareas', question: 'Te pregunta algo', deliver: 'Entrega su trabajo', gear: 'Prepara una herramienta que necesita', tool: 'Usa {}',
     test: 'Pasa las pruebas', install: 'Instala lo que necesita el proyecto', save: 'Guarda una versión del trabajo',
-    publish: 'Sube el trabajo', run: 'Ejecuta {}', does: '{}', say: '{}',
+    publish: 'Sube el trabajo', run: 'Ejecuta {}', does: '{}', say: '{}', request: 'Pediste: {}',
   },
 }
 const CAUSES = {
@@ -23,10 +23,10 @@ const CAUSES = {
 }
 
 const short = (p) => String(p || '').split(/[\\/]/).filter(Boolean).slice(-2).join('/')
-const line = (s, max = 140) => { const t = String(s ?? '').trim().split('\n')[0]; return t.length > max ? t.slice(0, max - 1) + '…' : t }
+const line = (s, max = 140) => { const t = String(s ?? '').slice(0, 2000).trim().split('\n')[0]; return t.length > max ? t.slice(0, max - 1) + '…' : t }
 const isImage = (p) => /\.(png|jpe?g|webp|gif)$/i.test(p || '')
 
-/** One tool call -> { kind, verb, what }. kind decides icon and colour: read, look, write, run, web, agent, talk. */
+/** One tool call -> { kind, verb, what }. kind decides icon and colour: read, look, write, run, web, agent, talk, you. */
 export function describe(name, input) {
   const i = input && typeof input === 'object' ? input : {}
   const s = (kind, verb, what = '') => ({ kind, verb, what: line(what) })

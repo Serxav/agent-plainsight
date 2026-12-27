@@ -1,0 +1,8 @@
+{
+  "name": "plainsight",
+  "description": "Agent Plainsight: see what your agents do, in plain words.",
+  "owner": { "name": "Serxav" },
+  "plugins": [
+    { "name": "agent-plainsight", "source": "./", "description": "A local window that shows what your agents did, where they failed, why, and what it cost." }
+  ]
+}

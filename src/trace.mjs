@@ -6,9 +6,12 @@ import { costOf, tokensOf } from './prices.mjs'
 const CHUNK = 4 * 1024 * 1024   // some sessions pass 500 MB: never load a whole file
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : '')
 
+/** The start of a text, as a copy: a plain slice would keep the whole original in memory. */
+const head = (s, max) => { s = String(s ?? ''); return s.length > max ? Buffer.from(s.slice(0, max)).toString() : s }
+
 export class Trace {
-  constructor(file) {
-    this.file = file
+  constructor(file, { chapters = false } = {}) {   // chapters: keep every request as a step (conversations, not agents)
+    this.file = file; this.chapters = chapters
     this.reset()
   }
 
@@ -58,22 +61,29 @@ export class Trace {
     this.first ??= t; this.last = t; this.cwd ??= d.cwd || null
     const { content } = d.message
     if (d.type === 'assistant') this.#answer(d, t)
-    else if (!this.task && !d.isMeta) this.task = textOf(content).trim().slice(0, 30_000)
+    else if (!d.isMeta) this.#request(textOf(content).trim(), t)
     if (!Array.isArray(content)) return
     for (const b of content) {
       if (b?.type === 'tool_use' && !this.byId.has(b.id)) {
         const i = b.input || {}
         this.byId.set(b.id, this.#add({ t, end: null, ...describe(b.name, i), tool: b.name, id: b.id,
-          target: i.file_path || i.notebook_path || null, detail: String(i.command || i.file_path || i.url || i.query || i.pattern || '').slice(0, 600) }))
+          target: i.file_path || i.notebook_path || null, detail: head(i.command || i.file_path || i.url || i.query || i.pattern, 600) }))
       } else if (b?.type === 'text' && d.type === 'assistant' && !d.isApiErrorMessage && b.text?.trim()) {
-        this.#add({ t, end: t, kind: 'talk', verb: 'say', what: b.text.trim().slice(0, 4000) })
+        this.#add({ t, end: t, kind: 'talk', verb: 'say', what: head(b.text.trim(), 4000) })
       } else if (b?.type === 'tool_result') this.#result(b, t, at, bytes.length)
     }
   }
 
+  /** What the person asked. In a conversation every request opens a chapter; an agent has one task. */
+  #request(text, t) {
+    if (!text || /^(<(?!pasted_content)[a-z-]+>|\[Request interrupted|This session is being continued)/.test(text)) return
+    if (!this.task) this.task = head(text, 30_000)
+    if (this.chapters) this.#add({ t, end: t, kind: 'you', verb: 'request', what: head(text, 600) })
+  }
+
   #answer(d, t) {
     const m = d.message
-    this.apiError = d.isApiErrorMessage ? { t, text: textOf(m.content).slice(0, 500) } : null   // a later answer means it recovered
+    this.apiError = d.isApiErrorMessage ? { t, text: head(textOf(m.content), 500) } : null   // a later answer means it recovered
     if (d.isApiErrorMessage || !m.model || m.model === '<synthetic>') return
     this.model = m.model
     this.ended = m.stop_reason === 'end_turn'
@@ -81,14 +91,14 @@ export class Trace {
     // one answer is written in several lines with the same id: the last one has the final count
     const usd = costOf(m.model, m.usage)
     if (usd === null) this.unpriced.add(m.model)
-    this.answers.set(m.id || d.uuid, { t, usd: usd ?? 0, ...tokensOf(m.usage) })
+    this.answers.set(m.id || d.uuid, { t, model: m.model, usd: usd ?? 0, ...tokensOf(m.usage) })
   }
 
   #result(b, t, at, length) {
     const s = this.byId.get(b.tool_use_id)
     if (!s || s.end) return
     s.end = t; s.rev = ++this.rev
-    if (b.is_error) { const e = textOf(b.content) || 'error'; s.error = e.slice(0, 500); s.why = cause(e, s) }
+    if (b.is_error) { const e = textOf(b.content) || 'error'; s.error = head(e, 500); s.why = cause(e, s) }
     // pictures stay on disk: only where they are is kept
     if (Array.isArray(b.content) && b.content.some((x) => x?.type === 'image' && x.source?.type === 'base64')) { s.image = true; Object.defineProperty(s, 'where', { value: [at, length] }) }
   }
@@ -114,6 +124,17 @@ export class Trace {
   }
 
   failures() { return this.steps.filter((s) => s.error) }
+
+  /** Seconds of real work: long silences between one step and the next are left out. */
+  active(gap = 300) {
+    let total = 0, prev = null
+    for (const s of this.steps) {
+      if (prev !== null && s.t > prev) total += Math.min(s.t - prev, gap)
+      prev = Math.max(prev ?? 0, s.t, Math.min(s.end ?? s.t, s.t + 3600))
+      if (s.end > s.t) total += Math.min(s.end - s.t, 3600)
+    }
+    return total
+  }
 
   /** Seconds with at least one tool running. Tools that run side by side are not added twice. */
   busy() {
