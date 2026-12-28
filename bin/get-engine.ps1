@@ -15,7 +15,10 @@ try {
   Invoke-WebRequest -UseBasicParsing -Uri "$From/SHA256SUMS" -OutFile "$new.sums"
   $line = Get-Content "$new.sums" | Where-Object { ($_ -split '\s+')[1] -eq $name } | Select-Object -First 1
   $want = if ($line) { ($line -split '\s+')[0] } else { '' }
-  if ((Get-FileHash -Algorithm SHA256 -Path $new).Hash -ne $want) { throw 'the download is damaged. Nothing was started.' }
+  # not Get-FileHash: it is missing when this starts from a newer PowerShell
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $got = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($new))).Replace('-', '')
+  if ($got -ne $want) { throw 'the download is damaged. Nothing was started.' }
   Move-Item -Force -Path $new -Destination $To
 } catch {
   [Console]::Error.WriteLine("Agent Plainsight: $($_.Exception.Message) ($From)")

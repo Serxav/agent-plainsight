@@ -21,12 +21,12 @@ test('the launcher starts the engine built here', () => {
 test('on Windows, only an engine with the published fingerprint is kept', { skip: !win }, async (t) => {
   const exe = fs.readFileSync(path.join(root, 'engine/target/release/agent-plainsight.exe')), name = 'agent-plainsight-windows-x64.exe'; let sum = '0'.repeat(64)
   const s = http.createServer((q, r) => (q.url === `/${name}` ? r.end(exe) : q.url === '/SHA256SUMS' ? r.end(`${sum}  ${name}\n`) : r.writeHead(404).end())).listen(0, '127.0.0.1'); await once(s, 'listening'); t.after(() => s.close())
-  const get = async (to, base = `http://127.0.0.1:${s.address().port}`) => (await once(spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'bin/get-engine.ps1'), '-Version', '0', '-To', to, '-From', base]), 'exit'))[0]
+  const get = async (to, base = `http://127.0.0.1:${s.address().port}`) => { const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'bin/get-engine.ps1'), '-Version', '0', '-To', to, '-From', base]); let said = ''; p.stderr.on('data', (d) => { said += d }); const [code] = await once(p, 'close'); return code ? said : 'kept' }
   const to = path.join(tmp, 'a b', 'engine.exe')
-  assert.equal(await get(to), 1); assert.deepEqual(fs.readdirSync(path.dirname(to)), [], 'a damaged download leaves nothing')
-  assert.equal(await get(to, `http://127.0.0.1:${s.address().port}/none`), 1)
+  assert.match(await get(to), /damaged/); assert.deepEqual(fs.readdirSync(path.dirname(to)), [], 'a damaged download leaves nothing')
+  assert.match(await get(to, `http://127.0.0.1:${s.address().port}/none`), /404/)
   sum = crypto.createHash('sha256').update(exe).digest('hex')
-  assert.equal(await get(to), 0); assert.deepEqual(fs.readdirSync(path.dirname(to)), ['engine.exe'])
+  assert.equal(await get(to), 'kept'); assert.deepEqual(fs.readdirSync(path.dirname(to)), ['engine.exe'])
   assert.equal(spawnSync(to, ['--version']).status, 0)
 })
 
