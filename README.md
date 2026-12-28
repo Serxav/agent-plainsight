@@ -1,7 +1,7 @@
 <h1 align="center">Agent Plainsight</h1>
 <p align="center"><b>Your agent says “done”. See if it is.</b><br>A window for your Claude Code agents: what they did, what needs you and what it cost, in plain words.</p>
 
-![Today: what was done, what needs a look and what it cost](docs/today.png)
+![A job says it is done but its last tests failed: one click shows the moment, the job is replayed step by step, and a message for Claude is copied](docs/demo.gif)
 
 Agents finish with “all ready” when the last tests failed, when nobody ran anything, or halfway through. Agent Plainsight reads what really happened and puts those jobs at the top. One button takes you to the exact moment. Another copies a message, ready to paste, that asks Claude to fix it.
 
