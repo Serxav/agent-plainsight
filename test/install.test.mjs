@@ -34,6 +34,20 @@ test('one line installs, updates, refuses a damaged download and removes', { tim
   const before = fs.readFileSync(cmd), good = files[name]; files[name] = Buffer.concat([good, Buffer.from('x')])
   const bad = await install(); assert.notEqual(bad.code, 0); assert.match(bad.said, /damaged/); assert.deepEqual(fs.readFileSync(cmd), before, 'the one that worked stays')
 
+  // the update button: the same address goes on, now with the version just installed
+  files[name] = good; files.VERSION = '99.0.0\n'
+  const door = path.join(home, '.agent-plainsight/window.json'), p = spawn(cmd, ['--no-open'], { env: { ...process.env, HOME: home, USERPROFILE: home, PLAINSIGHT_HOME: '', CLAUDE_CONFIG_DIR: path.join(tmp, 'c'), CODEX_HOME: path.join(tmp, 'x'), ...env }, stdio: 'ignore' }), read = () => { try { return JSON.parse(fs.readFileSync(door, 'utf8')) } catch { return null } }
+  const until = async (f) => { for (let i = 0; i < 150; i++) { const r = await f(); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)) } assert.fail('too long') }
+  const d = await until(read), api = async (x, init) => { try { const r = await fetch(`${d.base}/api/${x}`, { ...init, headers: { 'x-plainsight-key': d.key, connection: 'close' } }); return { status: r.status, ...await r.json() } } catch { return null } }
+  t.after(() => { try { process.kill(read().pid) } catch { /* gone */ } })
+  await api('prefs', { method: 'POST', body: '{"updates":false}' }); assert.equal((await api('update')).latest, null, 'turned off, it does not ask')
+  await api('prefs', { method: 'POST', body: '{"updates":null}' }); const offer = await api('update'); assert.equal(offer.latest, '99.0.0'); assert.equal(offer.alone, true)
+  files[name] = Buffer.concat([good, Buffer.from('x')]); assert.equal((await api('update', { method: 'POST' })).status, 502); assert.equal((await api('about')).status, 200, 'after a bad download the old one goes on'); files[name] = good
+  const born = fs.statSync(cmd).ino; assert.equal((await api('update', { method: 'POST' })).done, true)
+  await new Promise((ok) => setTimeout(ok, 1200)); const back = await until(() => api('about')); assert.equal(back.status, 200, 'same address and same key')
+  if (!win) assert.notEqual(fs.statSync(cmd).ino, born, 'it is another file')
+  const last = read(); assert.equal(last.base, d.base); process.kill(last.pid); await new Promise((ok) => setTimeout(ok, 500))
+
   if (win) return
   fs.appendFileSync(path.join(home, '.zshrc'), 'alias mine=ls\n'); const r = await install('--uninstall'); assert.equal(r.code, 0, r.said)
   assert.equal(fs.existsSync(cmd), false); assert.equal(fs.existsSync(app), false); assert.equal(fs.readFileSync(path.join(home, '.zshrc'), 'utf8').trim(), 'alias mine=ls', 'only its own line goes')

@@ -59,7 +59,8 @@ export function connect(root) {
     h('section', {}, h('h2', {}, t('co1x')), copyLine(LINE_CODEX)),
     h('section', {}, h('h2', {}, t('co2')), h('ul', { class: 'asks' }, t('coQ').map((q) => h('li', {}, q)))),
     h('section', {}, h('h2', {}, t('coOpen')), copyLine('/agent-plainsight:plainsight')),
-    h('section', {}, h('h2', {}, t('coWhat')), h('p', { class: 'dim' }, t('coWhatP')))))
+    h('section', {}, h('h2', {}, t('coWhat')), h('p', { class: 'dim' }, t('coWhatP'))),
+    h('section', {}, h('h2', {}, t('upT')), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.updates !== false, onchange: (e) => setPref('updates', e.target.checked ? null : false) }), t('upTell')), h('p', { class: 'dim' }, t('upTellP')))))
 }
 
 // ---------- Claude directing: its own work on the left, the agents it sent on the right

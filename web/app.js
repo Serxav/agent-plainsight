@@ -1,6 +1,6 @@
 // The shell: the team on the left, the pages above, the timeline below. It asks for news and lets Claude point at things.
-import { $, dayKey, faceOf, h, icon, many, nameOf, num, tipOff, titleOf, usd } from './ui.js'
-import { data, get, isLive, loadPrefs, prefs, refresh, setPref, swap } from './net.js'
+import { $, copyLine, dayKey, dialog, faceOf, h, icon, many, nameOf, num, tipOff, titleOf, usd } from './ui.js'
+import { data, get, isLive, loadPrefs, post, prefs, refresh, setPref, swap } from './net.js'
 import { lang, setLang, t } from './text.js'
 import * as flow from './flow.js'
 import * as jobs from './jobs.js'
@@ -31,7 +31,7 @@ function side() {
     projects.length < 2 ? '' : h('select', { 'aria-label': t('which'), onchange: (e) => { data.scope = e.target.value; setPref('project', data.scope || null); player.close(); shown = ''; if (type) location.hash = '#/flow'; side(); draw() } }, h('option', { value: '' }, t('allProjects')), projects.map((p) => h('option', { value: p, selected: p === data.scope }, p))),
     h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/today', 'today', t('today'), page === 'today'), line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
       flow.TRADES.map((g) => { const list = people.filter((m) => m.trade === g); return list.length ? [h('h3', {}, t(`g_${g}`)), list.map((m) => line(`#/flow/${encodeURIComponent(m.type)}`, faceOf(m.type), nameOf(m.type), type === m.type, m.rows.some(isLive), m.rows.length ? '' : 'never'))] : null })),
-    h('div', { class: 'low' }, data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${[talks && many('toTalks', talks), n && many('toAgents', n)].filter(Boolean).join(` ${t('and')} `) || t('jobsN', { n: 0 })}`),
+    h('div', { class: 'low' }, fresher(), data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${[talks && many('toTalks', talks), n && many('toAgents', n)].filter(Boolean).join(` ${t('and')} `) || t('jobsN', { n: 0 })}`),
       sample && h('p', { class: 'fine note' }, t('sampleNote')),
       h('div', { class: 'seg', role: 'group' }, h('button', { 'aria-pressed': String(!sample), onclick: () => go('mine') }, t('mine')), h('button', { 'aria-pressed': String(sample), onclick: () => go('sample') }, t('sample')))))
   box.querySelector('.team').scrollTop = keep
@@ -92,6 +92,28 @@ function soon() {
   if (!late) late = setTimeout(redraw, Math.max(0, 2000 - (Date.now() - lastPaint)))
 }
 
+// ---------- a new version
+const up = { v: null, alone: true, state: '' }
+async function look() {
+  if (prefs.updates !== false) try { const r = await get('update'); if (r.latest !== up.v) { Object.assign(up, { v: r.latest, alone: r.alone, state: '' }); side() } } catch { /* another day */ }
+  setTimeout(look, 3_600_000)   // the program itself asks outside only once a day
+}
+function fresher() {
+  if (!up.v || prefs.updates === false) return ''
+  return h('div', { class: 'fresher', role: 'status' }, h('p', {}, up.state === 'going' ? t('upGoing') : up.state === 'failed' ? t('upFailed') : t('upNew', { v: up.v })),
+    up.state !== 'going' && h('button', { class: 'main', onclick: up.alone ? update : () => dialog(t('upNew', { v: up.v }), [h('p', {}, t('upPlugin')), h('h2', { class: 'small' }, 'Claude Code'), copyLine('claude plugin marketplace update plainsight; claude plugin update agent-plainsight@plainsight'), h('h2', { class: 'small' }, 'Codex'), copyLine('codex plugin marketplace upgrade plainsight; codex plugin add agent-plainsight@plainsight')]) }, up.state === 'failed' ? t('upAgain') : t('upDo')))
+}
+async function update() {
+  up.state = 'going'; side()
+  try { await post('update', {}) } catch { up.state = 'failed'; return side() }
+  if (native) return native.postMessage({ kind: 'restart' })
+  for (let i = 0; i < 60; i++) {   // the new version answers at the same address
+    await new Promise((ok) => setTimeout(ok, 500))
+    try { if ((await get('about')).version === up.v) return location.reload() } catch { /* not yet */ }
+  }
+  up.state = 'failed'; side()
+}
+
 // ---------- Claude takes the window to a moment
 function pointed() {
   const w = data.show, id = w && String(w.id) + w.at
@@ -137,5 +159,5 @@ setLang(prefs.lang === 'es' || prefs.lang === 'en' ? prefs.lang : lang)
 if (prefs.theme === 'light' || prefs.theme === 'dark') { document.documentElement.dataset.theme = prefs.theme; native?.postMessage({ kind: 'theme', text: prefs.theme }) }
 const kept = sessionStorage.getItem('ps-mode'); if (kept && kept !== 'mine') swap(lang); else data.scope = prefs.project || ''
 addEventListener('hashchange', () => draw())
-side(); tabs(); draw(); tick()
+side(); tabs(); draw(); tick(); look()
 if (!prefs.intro) intro(go)

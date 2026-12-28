@@ -13,7 +13,12 @@
     $sha = [Security.Cryptography.SHA256]::Create(); $got = -join ($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $new $name))) | ForEach-Object { $_.ToString('x2') })
     if (-not $want -or $want -ne $got) { throw 'Agent Plainsight: the download is damaged. Nothing was changed.' }
     New-Item -ItemType Directory -Force $bin | Out-Null
-    try { Move-Item -Force (Join-Path $new $name) $to } catch { throw 'Agent Plainsight: close its window first, then run this again.' }
+    # Windows does not let go of a program that is running, but it lets it change its name
+    Remove-Item -Force "$to.old" -ErrorAction SilentlyContinue
+    try { if (Test-Path $to) { Move-Item -Force $to "$to.old" } } catch { throw 'Agent Plainsight: close its window first, then run this again. Nothing was changed.' }
+    try { Move-Item -Force (Join-Path $new $name) $to } catch { if (Test-Path "$to.old") { Move-Item -Force "$to.old" $to }; throw }
+    Remove-Item -Force "$to.old" -ErrorAction SilentlyContinue
+    if ($env:PLAINSIGHT_QUIET) { return }
     Write-Host "`nReady: Agent Plainsight $(& $to --version)"
     $path = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (";$path;" -notlike "*;$bin;*") { [Environment]::SetEnvironmentVariable('Path', "$bin;$path".TrimEnd(';'), 'User') }

@@ -34,7 +34,7 @@ node --test
 
 ## What it will always be
 
-- **Local.** It sends nothing anywhere.
+- **Local.** It never sends anything about the person or their agents.
 - **It only looks.** It never starts, stops or changes an agent.
 - **Plain words.** Anybody can read it. Every text is in English and Spanish.
 - **Light.** One program. A new dependency needs a good reason.
