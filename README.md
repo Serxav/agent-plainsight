@@ -14,7 +14,10 @@ A window onto your Claude Code and Codex agents:<br>what they did, where they fa
 
 <br>
 
-<img src="docs/film.webp" alt="A short film: your agents work and you cannot see it, so you ask once, seven agents take one job, the panel builds itself, you follow every job out and back, one says done but its last tests failed, and you rewind to the exact moment" width="800">
+<picture>
+  <source type="image/avif" srcset="docs/film.avif">
+  <img src="docs/film.webp" alt="A short film: your agents work and you cannot see it, so you ask once, seven agents take one job, the panel builds itself, you follow every job out and back, one says done but its last tests failed, and you rewind to the exact moment" width="800">
+</picture>
 
 </div>
 
