@@ -11,7 +11,9 @@ main() {
   fail() { echo "Agent Plainsight: $1 Nothing was changed." >&2; exit 1; }
 
   if [ "${1:-}" = --uninstall ]; then
-    if [ "$(uname -s)" = Darwin ] && [ -e "$app" ] && ours; then rm -rf "$app"; fi
+    if [ "$(uname -s)" = Darwin ] && [ -e "$app" ] && ours; then
+      rm -rf "$app" "$HOME/Library/WebKit/io.github.agent-plainsight" "$HOME/Library/Preferences/io.github.agent-plainsight.plist"
+    fi
     rm -f "$bin/plainsight"; rm -rf "$HOME/.agent-plainsight"
     for f in .zshrc .bashrc .profile; do
       if grep -qs "$mark" "$HOME/$f"; then t="$(mktemp)"; grep -v "$mark" "$HOME/$f" > "$t" || true; cat "$t" > "$HOME/$f"; rm -f "$t"; fi
