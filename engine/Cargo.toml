@@ -7,9 +7,9 @@ description = "See what your Claude Code and Codex agents did, in plain words."
 repository = "https://github.com/Serxav/agent-plainsight"
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 ctrlc = { version = "3", features = ["termination"] }
-getrandom = "0.3"
+getrandom = "0.4"
 jiff = "1.1.1"
 memchr = "2"
 regex = "1"
@@ -20,7 +20,7 @@ serde_json = { version = "1", features = ["raw_value", "preserve_order"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [profile.release]
 lto = true
