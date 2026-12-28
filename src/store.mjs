@@ -23,6 +23,21 @@ function trail(steps) {
 
 const last = (steps) => { const s = steps.findLast((x) => x.kind !== 'you'); return s ? { verb: s.verb, what: s.what.slice(0, 160), kind: s.kind } : null }
 
+/** The last thing it said, without Markdown marks: what the person would read first. */
+const said = (steps) => brief((steps.findLast((s) => s.verb === 'say')?.what || '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^\s*(#{1,6}|[-*•]|\d+[.)])\s+/gm, '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim())
+const brief = (s, max = 300) => (s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, '')}…`)
+
+const CHECKS = /test|spec\b|jest|check|verif|valid|prueba|comprob/i
+/** What deserves a look although the agent says it finished: its last tests failed, or it kept hitting the same wall. */
+export function doubts(steps) {
+  const test = steps.findLast((s) => s.verb === 'test' && s.end), same = new Map()
+  let wall = null
+  // any later check that went well, under whatever name, clears it: better to stay silent than to accuse wrongly
+  const again = test && steps.some((s) => s.n > test.n && s.kind === 'run' && s.end && !s.error && CHECKS.test(`${s.what} ${s.detail || ''}`))
+  for (const s of steps) if (s.error) { const k = `${s.verb} ${s.what}`, w = { n: s.n, times: (same.get(k)?.times || 0) + 1 }; same.set(k, w); if (w.times >= 4 && w.times >= (wall?.times || 0)) wall = w }
+  return { red: test?.why === 'tests' && !again ? test.n : null, wall }
+}
+
 function notes(dir, depth = 0) {
   let found = []
   try {
@@ -119,7 +134,7 @@ export class Store {
       key, stamp, kind: t.agent ? 'agent' : f.kind, session: f.kind === 'agent' ? f.session : null, call: f.call || null, apiError: t.apiError, ended: t.ended,
       title: f.kind === 'agent' ? f.title : sessionTitle(f.file) || f.open?.name || null, task: t.task.slice(0, 240), type: f.type || t.agent || (f.kind === 'agent' ? 'general-purpose' : null), model: t.model || f.model || null,
       project: path.basename(t.cwd || '') || f.project, cwd: t.cwd, start: t.first, end: t.last, updated: f.updated, active: t.active(),
-      steps: t.steps.length, counts, files: files.size, fails, trail: trail(t.steps), last: last(t.steps), usd: sum.usd, tokens: sum.tokens, memory: sum.memory, guides: t.steps.filter((s) => s.verb === 'skill').length, priced: sum.priced,
+      steps: t.steps.length, counts, files: files.size, fails, trail: trail(t.steps), last: last(t.steps), said: said(t.steps), ...doubts(t.steps), usd: sum.usd, tokens: sum.tokens, memory: sum.memory, guides: t.steps.filter((s) => s.verb === 'skill').length, priced: sum.priced,
       money: [...t.answers].map(([id, a]) => [id, a.t, a.usd, a.prompt + a.out, a.model]), rev: ++this.rev,
     }
     row.state = this.#state(f, row)

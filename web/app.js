@@ -7,14 +7,15 @@ import * as jobs from './jobs.js'
 import * as pages from './pages.js'
 import * as player from './player.js'
 import { intro } from './intro.js'
+import { today } from './today.js'
 
-const PAGES = ['flow', 'boss', 'jobs', 'stumbles', 'compare', 'spend', 'learn', 'connect']
+const PAGES = ['today', 'flow', 'boss', 'jobs', 'stumbles', 'compare', 'spend', 'learn', 'connect']
 const native = window.webkit?.messageHandlers?.plainsight   // inside the Mac app
 let shown = '', lost = 0, lastPaint = 0, late = null, teamAt = 0
 
-const route = () => { const [, page, a, b, c] = location.hash.split('/'); if (page === 'job') return { page: 'jobs', key: a, n: b === undefined ? undefined : Number(b) }; return { page: PAGES.includes(page) ? page : 'flow', type: page === 'flow' && a ? decodeURIComponent(a) : null, key: b, n: c === undefined ? undefined : Number(c) } }
+const route = () => { const [, page, a, b, c] = location.hash.split('/'); if (page === 'job') return { page: 'jobs', key: a, n: b === undefined ? undefined : Number(b) }; return { page: PAGES.includes(page) ? page : 'today', type: page === 'flow' && a ? decodeURIComponent(a) : null, key: b, n: c === undefined ? undefined : Number(c) } }
 function go(where) {
-  if (where === 'sample' || where === 'mine') { mode(where === 'sample' ? lang : 'mine'); where = 'flow' }
+  if (where === 'sample' || where === 'mine') { mode(where === 'sample' ? lang : 'mine'); where = 'today' }
   if (location.hash === `#/${where}`) { shown = ''; draw() } else location.hash = `#/${where}`
 }
 function mode(m) { if (data.mode === m) return; player.close(); flow.leave(); shown = ''; teamAt = 0; swap(m); data.scope = m === 'mine' ? prefs.project || '' : ''; sessionStorage.setItem('ps-mode', m); side(); news() }
@@ -24,9 +25,9 @@ function side() {
   const { page, type } = route(), sample = data.mode !== 'mine', people = data.ready ? flow.team() : [], projects = [...new Set([...data.rows.values()].map((r) => r.project))].sort((a, b) => a.localeCompare(b)), box = $('side'), keep = box.querySelector('.team')?.scrollTop || 0
   const line = (href, face, name, on, live, cls = '') => h('a', { href, class: cls, 'aria-current': on ? 'page' : null }, h('span', { class: 'face' }, icon(face)), h('span', { class: 'nm' }, name), live && h('i', { class: 'pulse' }))
   const live = [...data.rows.values()].filter((r) => isLive(r) && r.kind === 'agent').length, today = dayKey(Date.now() / 1000), n = [...data.rows.values()].filter((r) => r.kind === 'agent' && dayKey(r.start) === today).length
-  box.replaceChildren(h('a', { class: 'brand', href: '#/flow' }, h('img', { src: 'icon.svg', alt: '' }), t('name')),
+  box.replaceChildren(h('a', { class: 'brand', href: '#/today' }, h('img', { src: 'icon.svg', alt: '' }), t('name')),
     projects.length < 2 ? '' : h('select', { 'aria-label': t('which'), onchange: (e) => { data.scope = e.target.value; setPref('project', data.scope || null); player.close(); shown = ''; if (type) location.hash = '#/flow'; side(); draw() } }, h('option', { value: '' }, t('allProjects')), projects.map((p) => h('option', { value: p, selected: p === data.scope }, p))),
-    h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
+    h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/today', 'today', t('today'), page === 'today'), line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
       flow.TRADES.map((g) => { const list = people.filter((m) => m.trade === g); return list.length ? [h('h3', {}, t(`g_${g}`)), list.map((m) => line(`#/flow/${encodeURIComponent(m.type)}`, faceOf(m.type), nameOf(m.type), type === m.type, m.rows.some(isLive), m.rows.length ? '' : 'never'))] : null })),
     h('div', { class: 'low' }, data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${n === 1 ? t('jobs1') : t('jobsN', { n: num(n) })}`),
       sample && h('p', { class: 'fine note' }, t('sampleNote')),
@@ -41,7 +42,7 @@ function tabs() {
     h('button', { class: 'round', title: t('intro'), 'aria-label': t('intro'), onclick: () => intro(go) }, icon('intro')),
     h('button', { class: 'round word', lang: other, 'aria-label': other === 'en' ? 'English' : 'Español', onclick: () => speak(other) }, other.toUpperCase()))
 }
-export function speak(l) { setLang(l); setPref('lang', l); player.close(); flow.leave(); shown = ''; $('main').replaceChildren(); if (data.mode !== 'mine') { mode(l); location.hash = '#/flow' } side(); tabs(); draw() }
+export function speak(l) { setLang(l); setPref('lang', l); player.close(); flow.leave(); shown = ''; $('main').replaceChildren(); if (data.mode !== 'mine') { mode(l); location.hash = '#/today' } side(); tabs(); draw() }
 const theme = (v) => { setPref('theme', v); document.documentElement.dataset.theme = v; native?.postMessage({ kind: 'theme', text: v }) }
 
 function draw(again) {
@@ -55,7 +56,7 @@ function draw(again) {
   if (page === 'flow') { if (type) { if (moved) flow.drawAgent(root, type, key, n).catch(() => {}) } else flow.drawTeam(root); return }
   if (page === 'jobs') return moved || !$('list') ? jobs.draw(root, key, n) : jobs.list()
   const top = root.scrollTop
-  ;({ boss: pages.boss, stumbles: pages.stumbles, compare: pages.compare, spend: pages.spending, learn: pages.learn, connect: pages.connect })[page](root, go, again && !moved)
+  ;({ today, boss: pages.boss, stumbles: pages.stumbles, compare: pages.compare, spend: pages.spending, learn: pages.learn, connect: pages.connect })[page](root, go, again && !moved)
   if (!moved && page !== 'boss') root.scrollTop = top
 }
 

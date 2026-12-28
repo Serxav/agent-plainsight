@@ -37,7 +37,7 @@ async function ready() {
   for (let i = 0; i < 300; i++) { const s = await call('state?since=999999999'); if (s.total === 0 || !s.pending) return; await new Promise((r) => setTimeout(r, 100)) }
 }
 const open = () => { const d = door(); openBrowser(`${d.base}/#${d.key}`) }
-const brief = (r) => ({ job: r.key, title: r.title || r.task?.slice(0, 80), kind: r.kind, type: r.type || undefined, project: r.project, state: r.state, minutes: +(r.active / 60).toFixed(1), steps: r.steps, failures: r.fails.length, usd_estimate: +r.usd.toFixed(3), last_change: new Date(r.updated * 1000).toISOString() })
+const brief = (r) => ({ job: r.key, title: r.title || r.task?.slice(0, 80), kind: r.kind, type: r.type || undefined, project: r.project, state: r.state, minutes: +(r.active / 60).toFixed(1), steps: r.steps, failures: r.fails.length, usd_estimate: +r.usd.toFixed(3), ...(r.red !== null && r.state !== 'working' ? { warning: `its last tests failed (step ${r.red + 1}) and it did not run them again` } : {}), last_change: new Date(r.updated * 1000).toISOString() })
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const find = async (q) => (await call(`find?q=${encodeURIComponent(q || '')}`).catch((e) => { throw e.status === 404 ? new Error(`No job matches “${q || ''}”.`) : e })).key
 

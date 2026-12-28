@@ -4,7 +4,9 @@
 
 A local app that shows your team of agents, what each one was asked, what it did, where it stumbled, why, and what it cost. Made for people who do not want to read a terminal.
 
-![The whole team: who finds out, who makes, who checks](docs/team.png)
+![Today: what was done, what needs a look and what it cost](docs/today.png)
+
+**It tells you when “done” is not done.** If an agent says it finished but its last tests failed, was cut short, or kept hitting the same wall, it goes to the top of the page. One button takes you to the exact moment. Another copies a message, ready to paste, that asks Claude to fix it.
 
 ## Install
 
@@ -34,6 +36,7 @@ It finds the history Claude Code already keeps on your computer. If you have no 
 
 | | |
 |---|---|
+| **What happened today?** | What was done, what needs you and what it cost. Copy it as a short summary for anyone. |
 | **Who is on my team?** | Every agent you have, grouped by what it does, with its last result. |
 | **How is it built?** | The request, what it knows, the tools it used and what watches over it. Press any piece to learn what it is and why it matters. |
 | **What is it doing?** | Follow an agent live, or replay a finished job step by step. |
@@ -41,6 +44,8 @@ It finds the history Claude Code already keeps on your computer. If you have no 
 | **Why?** | The reason in plain words, what it means and what you can do. |
 | **Which agents deliver?** | All of them side by side: finished jobs, stumbles, time and cost. |
 | **What did it cost?** | By day, project, agent and model, with an alert when a day passes your limit. |
+
+![The whole team: who finds out, who makes, who checks](docs/team.png)
 
 ![One agent and one of its jobs, piece by piece](docs/agent.png)
 

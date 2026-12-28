@@ -10,7 +10,7 @@ import readline from 'node:readline'
 import { after, before, test } from 'node:test'
 import { sample } from '../src/sample.mjs'
 import { serve } from '../src/server.mjs'
-import { Store, definition } from '../src/store.mjs'
+import { Store, definition, doubts } from '../src/store.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-test-'))
 process.env.PLAINSIGHT_HOME = tmp
@@ -48,8 +48,20 @@ test('one job: steps, picture, children and only what is new', async () => {
   assert.equal(img.headers.get('content-type'), 'image/png')
   assert.equal((await get(`image/${job.key}/0`)).status, 404)
   assert.equal((await (await get(`run/${job.key}?since=${r.rev}`)).json()).steps.length, 0)
-  assert.equal((await (await get(`run/${job.session}`)).json()).children.length, 5)
+  assert.equal((await (await get(`run/${job.session}`)).json()).children.length, 6)
   assert.equal((await post('reveal', { key: job.key, step: 0 })).status, 404, 'a file it only read is never opened')
+})
+
+test('an agent that says it finished with its last tests failing is pointed out', async () => {
+  const { rows } = await settled(), by = (re) => rows.find((r) => re.test(r.title))
+  const r = by(/before opening/); assert.equal(r.state, 'done'); assert.equal(r.red, 3); assert.match(r.said, /ready to open/)
+  assert.equal(by(/basket/).red, null, 'it failed twice, but the last tests passed')
+  const test = { n: 0, verb: 'test', kind: 'run', end: 1, error: 'x', why: 'tests' }
+  assert.equal(doubts([test]).red, 0)
+  assert.equal(doubts([test, { n: 1, verb: 'run', kind: 'run', end: 2, what: 'bash ci.sh', detail: 'bash ci.sh && npm test' }]).red, null, 'they passed later, inside another command')
+  const fall = (n, what, why) => ({ n, verb: 'does', what, error: 'x', why })
+  assert.equal(doubts([0, 1, 2].map((n) => fall(n, 'a', 'program'))).wall, null)
+  assert.deepEqual(doubts([fall(0, 'a'), fall(1, 'b'), fall(2, 'a'), fall(3, 'a'), fall(4, 'a')]).wall, { n: 4, times: 4 })
 })
 
 test('money: an answer repeated in a continued conversation is paid once', async () => {

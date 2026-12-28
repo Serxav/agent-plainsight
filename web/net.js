@@ -1,6 +1,6 @@
 // Talks to the window's own server, and keeps what it said.
 const KEY = 'ps-key'
-if (/^#[0-9a-f]{48}$/.test(location.hash)) { sessionStorage.setItem(KEY, location.hash.slice(1)); history.replaceState(null, '', '/#/flow') }
+if (/^#[0-9a-f]{48}$/.test(location.hash)) { sessionStorage.setItem(KEY, location.hash.slice(1)); history.replaceState(null, '', '/#/today') }
 
 /** The person's choices. They live in a small file on this computer, because the address changes at each start. */
 export const prefs = {}
