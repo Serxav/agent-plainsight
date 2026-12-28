@@ -125,4 +125,5 @@ test('it leaves when the app closes, and leaves nothing behind', async () => {
 test('the version is the same everywhere', () => {
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8'), v = read('engine/Cargo.toml').match(/^version = "(.+)"/m)[1]
   assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, v); assert.equal(read('bin/agent-plainsight').match(/^version=(.+)$/m)[1], v)
+  assert.equal(read('bin/agent-plainsight.cmd').match(/^set "VERSION=(.+?)"/m)[1], v)
 })
