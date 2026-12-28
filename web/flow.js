@@ -25,6 +25,7 @@ export function team() {
 function tradeOf({ type, def, rows }) {
   const name = type.replace(/[-_]/g, ' ')
   if (/review|audit|\bqa\b|critic|verif|check|test|lint|revis|prob|comprob|supervis/i.test(name)) return 'check'
+  if (type === 'codex') return 'make'
   if (/^(Explore|Plan|web-fetch|claude-code-guide)$/.test(type) || /research|analy|investig|market|explor/i.test(name)) return 'find'
   if (/edit|build|writ|engineer|design|artist|develop|creat|constru|escrit/i.test(name)) return 'make'
   if (rows.length) { const c = [0, 0, 0, 0, 0]; for (const r of rows) r.counts.forEach((n, i) => { c[i] += n }); return c[3] / Math.max(1, c[0] + c[1] + c[2] + c[3]) > 0.06 ? 'make' : 'find' }
@@ -49,7 +50,7 @@ export function drawTeam(root) {
   board(root, head('team', t('wholeTeam'), t('teamLine', { jobs: many('jobs', jobs.length), now: live ? t('busyN', { n: live }) : t('nobody') })))
   $('now').hidden = true
   const x0 = 270, width = COLS * W + (COLS - 1) * GX + 32; let y = 0
-  const boss = rows.find((r) => r.kind === 'session'), busy = rows.some((r) => r.kind === 'session' && isLive(r))
+  const boss = rows.find((r) => r.kind === 'session' && r.by !== 'codex'), busy = rows.some((r) => r.kind === 'session' && r.by !== 'codex' && isLive(r))
   cv.put('boss', h('a', { class: `node ${busy ? 'work' : ''}`, href: '#/boss' }, h('span', { class: 'face white' }, icon('boss')), h('div', {}, h('b', {}, 'Claude'), h('small', {}, busy ? t('working') : boss ? t('idle') : ''))), 0, 40, 190, H)
   const into = []
   if (!people.length) { cv.put('none', h('div', { class: 'nobody' }, h('b', {}, t('noTeamT')), h('p', {}, t('noTeam'))), x0, 10, 460, 130); into.push(72); y = 170 }

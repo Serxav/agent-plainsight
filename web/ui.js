@@ -54,7 +54,7 @@ export const nameOf = (type) => t('types')[type] || (type ? type.replace(/^.*:/,
 export const typeOf = (r) => nameOf(r.type)
 const LOOKS = [[/review|audit|revis|qa\b|critic|lint/i, 'lens'], [/test|check|prob/i, 'tests'], [/secur|guard/i, 'rules'], [/photo|image|asset|foto|imag/i, 'look'], [/design|\bui\b|\bux\b|art\b|artist|dise|direct/i, 'palette'], [/anim|vfx|audio|video|motion|sound/i, 'wave'], [/research|market|explor|investig|search|web|fetch|find/i, 'search'], [/math|data|count|cont|analy|cost/i, 'chart'], [/writ|copy|doc|escrit|text/i, 'write'], [/plan|archit/i, 'map'], [/guide|teach/i, 'learn'], [/code|engineer|dev|build|program|constru|front|back/i, 'code']]
 export const faceOf = (type) => LOOKS.find(([re]) => re.test(String(type || '').replace(/[-_]/g, ' ')))?.[1] || 'agent'
-export const MODELS = (m) => { const x = String(m || '').match(/([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/); return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}` : m || '' }
+export const MODELS = (m) => { const o = String(m || '').match(/^gpt-([\d.]+)(?:-([a-z]+))?/); if (o) return `GPT-${o[1]}${o[2] ? ` ${o[2][0].toUpperCase()}${o[2].slice(1)}` : ''}`; const x = String(m || '').match(/([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/); return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}` : m || '' }
 
 export const LANES = ['read', 'web', 'run', 'write', 'agent']
 export const laneOf = (kind) => LANES.indexOf(kind === 'look' ? 'read' : kind)

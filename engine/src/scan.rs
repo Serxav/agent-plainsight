@@ -59,6 +59,7 @@ fn open_sessions(home: &Path) -> HashMap<String, Open> {
 #[derive(Clone, Default, Debug)]
 pub struct Found {
     pub agent: bool,
+    pub codex: bool,
     pub id: String,
     pub session: String,
     pub project: String,
@@ -89,7 +90,7 @@ fn agent_files(dir: &Path, depth: usize, found: &mut Vec<(String, PathBuf)>) {
         }
     }
 }
-fn stat(f: &Path) -> Option<(u64, f64)> {
+pub fn stat(f: &Path) -> Option<(u64, f64)> {
     let m = fs::metadata(f).ok()?;
     Some((m.len(), m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs_f64()))
 }
@@ -116,7 +117,7 @@ pub fn scan(home: &Path) -> Vec<Found> {
                     let Some((size, updated)) = stat(&file) else { continue };
                     let m = read_json(&file.with_extension("meta.json")).unwrap_or(Value::Null);
                     all.push(Found {
-                        agent: true, id: agent, session: id.clone(), project: project.clone(), size, updated, open: open.get(&id).cloned(),
+                        agent: true, codex: false, id: agent, session: id.clone(), project: project.clone(), size, updated, open: open.get(&id).cloned(),
                         title: owned(&m, "description"), kind: owned(&m, "agentType"), model: owned(&m, "model"), call: owned(&m, "toolUseId"), finished: m["finished"].as_bool(), file,
                     });
                 }

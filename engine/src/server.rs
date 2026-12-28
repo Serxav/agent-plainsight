@@ -127,7 +127,7 @@ impl Window {
         let mut key = [0u8; 24];
         getrandom::fill(&mut key).map_err(|e| std::io::Error::other(e.to_string()))?;
         let w = Arc::new(Window {
-            host: format!("127.0.0.1:{}", l.local_addr()?.port()), key: key.iter().map(|b| format!("{b:02x}")).collect(), mine: Store::start(claude_home(), Duration::from_secs(2)),
+            host: format!("127.0.0.1:{}", l.local_addr()?.port()), key: key.iter().map(|b| format!("{b:02x}")).collect(), mine: Store::start(claude_home(), Some(crate::codex::home()), Duration::from_secs(2)),
             samples: Default::default(), show: Default::default(), shown: AtomicU64::new(0), seen: AtomicU64::new(0), connected: AtomicU64::new(0), guests: AtomicUsize::new(0), closed: AtomicBool::new(false),
         });
         write_private(&door_file(), &json!({ "base": format!("http://{}", w.host), "key": w.key, "pid": std::process::id(), "version": VERSION }).to_string())?;
@@ -191,7 +191,7 @@ impl Window {
             return s.clone();
         }
         let Ok(s) = Sample::new(es) else { return self.mine.clone() };
-        let store = Store::start(s.home.clone(), Duration::from_secs(1));
+        let store = Store::start(s.home.clone(), None, Duration::from_secs(1));
         all.insert(es, (s, store.clone()));
         store
     }

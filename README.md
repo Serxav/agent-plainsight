@@ -1,5 +1,5 @@
 <h1 align="center">Agent Plainsight</h1>
-<p align="center"><b>Your agent says “done”. See if it is.</b><br>A window for your Claude Code agents: what they did, what needs you and what it cost, in plain words.</p>
+<p align="center"><b>Your agent says “done”. See if it is.</b><br>A window for your Claude Code and Codex agents: what they did, what needs you and what it cost, in plain words.</p>
 
 ![A job says it is done but its last tests failed: one click shows the moment, the job is replayed step by step, and a message for Claude is copied](docs/demo.gif)
 
@@ -26,7 +26,7 @@ cd agent-plainsight/engine && cargo run --release
 
 **As a Mac app**, with its own window and icon: run `app/build.sh` in that folder. It goes to your Applications.
 
-There is nothing to set up. It finds the history Claude Code already keeps, from every project. No agents yet? Press **Example**: an invented bakery opens its online shop, with one agent working while you watch.
+There is nothing to set up. It finds the history Claude Code and Codex already keep, from every project. No agents yet? Press **Example**: an invented bakery opens its online shop, with one agent working while you watch.
 
 ## What it tells you
 
@@ -53,7 +53,7 @@ The engine is one small program written in Rust, with the window inside. On the 
 
 ## Your data stays yours
 
-- It reads files under `~/.claude` and never changes them. No account, no analytics, nothing sent anywhere.
+- It reads files under `~/.claude` and `~/.codex` and never changes them. No account, no analytics, nothing sent anywhere.
 - The window answers only on your own computer, and only with a key made at each start.
 - The plugin downloads the engine once, from this project's releases, and checks its fingerprint before starting it.
 - What Claude reads through the plugin becomes part of your conversation with Claude, like anything else you show it.
@@ -61,9 +61,9 @@ The engine is one small program written in Rust, with the window inside. On the 
 ## Good to know
 
 - **It would rather stay silent than accuse wrongly.** A job is marked for failing tests only if no later check went well. It cannot tell whether the work is what you wanted: that is still your call.
-- **Costs are estimates** at Anthropic's public API prices. With a subscription they are not your bill. A model without a known price is never guessed.
-- Claude Code does not document the format of its history, so a future version may need an update here.
-- On Windows the program is built and tested automatically, but the plugin does not start it yet.
+- **Costs are estimates** at Anthropic's and OpenAI's public API prices. With a subscription they are not your bill. A model without a known price is never guessed.
+- The format of these histories is not documented, so a future version may need an update here.
+- The plugin starts on macOS, Linux and Windows: every change is tested on the three.
 - English and Spanish, light and dark.
 
 ## Development

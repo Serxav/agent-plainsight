@@ -82,6 +82,24 @@ pub fn cost(model: &str, u: &Value) -> Option<Cost> {
     })
 }
 
+/// The same for OpenAI's models. Source: developers.openai.com/api/docs/pricing (standard), checked on 2026-12-28.
+/// Here the input already includes what was kept, and past 272,000 tokens of input the whole request costs more.
+pub fn openai(model: &str, u: &Value) -> Option<Cost> {
+    let [input, output, read] = match model {
+        "gpt-6.3-astra" | "gpt-6.2-astra" => [8.0, 40.0, 0.4],
+        "gpt-6-astra" => [10.0, 50.0, 1.0],
+        "gpt-6.2-sol" | "gpt-6.1-sol" => [2.0, 10.0, 0.1],
+        "gpt-6-sol" => [2.0, 10.0, 0.2],
+        "gpt-6.1-terra" => [1.0, 5.0, 0.05],
+        "gpt-6-luna" => [0.1, 0.5, 0.01],
+        _ => return None,
+    };
+    let n = |k: &str| u.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let (all, again, write) = (n("input_tokens"), n("cached_input_tokens"), n("cache_write_input_tokens"));
+    let (more, more_out) = if all > 272_000.0 { (2e-6, 1.5e-6) } else { (1e-6, 1e-6) };
+    Some(Cost { again: again * read * more, new: ((all - again - write).max(0.0) * input + write * input * 1.25) * more, out: n("output_tokens") * output * more_out })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +117,10 @@ mod tests {
         near("claude-haiku-5-5", json!({ "input_tokens": 100_000 }), 0.01);
         near("claude-haiku-5-5", json!({ "input_tokens": 1, "cache_read_input_tokens": 100_000 }), 0.0050005);
         near("claude-opus-5-6", json!({ "cache_creation_input_tokens": 2e6, "cache_creation": { "ephemeral_1h_input_tokens": 1e6 } }), 13.0);
+        let gpt = |u: Value| openai("gpt-6.3-astra", &u).unwrap().total();
+        assert!((gpt(json!({ "input_tokens": 100_000, "cached_input_tokens": 50_000, "cache_write_input_tokens": 10_000, "output_tokens": 1000 })) - 0.48).abs() < 1e-9);
+        assert!((gpt(json!({ "input_tokens": 300_000, "output_tokens": 1000 })) - 4.86).abs() < 1e-9);
+        assert!(openai("gpt-9", &json!({})).is_none());
         near("claude-opus-5-6", json!({ "input_tokens": 1e6, "speed": "fast", "server_tool_use": { "web_search_requests": 2 } }), 8.02);
     }
 }

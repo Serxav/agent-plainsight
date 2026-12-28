@@ -1,4 +1,5 @@
 //! Keeps a short summary of every agent and conversation. Several readers share the work, so a huge history never blocks the window.
+use crate::codex;
 use crate::prices::Cost;
 use crate::scan::{Found, agent_state, entries, scan, session_title};
 use crate::trace::{Step, Trace};
@@ -163,6 +164,7 @@ type Stamp = (u64, f64, Option<bool>, Option<String>);
 pub struct Row {
     pub key: String,
     pub kind: &'static str,
+    pub by: &'static str,
     pub session: Option<String>,
     pub call: Option<String>,
     pub api_error: Option<String>,
@@ -205,6 +207,9 @@ pub struct Row {
 }
 
 fn state_of(f: &Found, agent: bool, failed: bool, ended: bool) -> &'static str {
+    if f.codex {
+        return codex::state(f, failed, ended);
+    }
     if f.agent {
         return agent_state(f, failed, ended);
     }
@@ -235,8 +240,8 @@ fn summary(key: String, f: &Found, t: &Trace) -> Row {
     let (d, agent) = (doubts(&t.steps), f.agent || t.agent.is_some());
     let project = t.cwd.as_deref().map_or("", base);
     Row {
-        kind: if agent { "agent" } else { "session" }, session: f.agent.then(|| f.session.clone()), call: f.call.clone(), api_error: t.api_error.clone(),
-        title: if f.agent { f.title.clone() } else { session_title(&f.file).or_else(|| f.open.as_ref()?.name.clone()) }, task: cut(&t.task, 240).to_owned(),
+        kind: if agent { "agent" } else { "session" }, by: if f.codex { "codex" } else { "claude" }, session: f.agent.then(|| f.session.clone()), call: f.call.clone(), api_error: t.api_error.clone(),
+        title: if f.agent || f.codex { f.title.clone() } else { session_title(&f.file).or_else(|| f.open.as_ref()?.name.clone()) }, task: cut(&t.task, 240).to_owned(),
         agent: f.kind.clone().or_else(|| t.agent.clone()).or_else(|| f.agent.then(|| "general-purpose".to_owned())), model: t.model.clone().or_else(|| f.model.clone()),
         project: if project.is_empty() { &f.project } else { project }.to_owned(), start: t.first, end: t.last, updated: f.updated, active: t.active(), steps: t.steps.len(), counts, files: files.len(), fails,
         trail: trail(&t.steps), last: t.steps.iter().rfind(|s| s.kind != "you").map(|s| Last { verb: s.verb, what: cut(&s.what, 160).to_owned(), kind: s.kind }), said: said(&t.steps),
@@ -274,6 +279,7 @@ impl Inner {
 
 pub struct Store {
     home: PathBuf,
+    codex: Option<PathBuf>,
     inner: Mutex<Inner>,
     news: Condvar,
 }
@@ -283,8 +289,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Store {
-    pub fn start(home: PathBuf, every: Duration) -> Arc<Store> {
-        let s = Arc::new(Store { home, inner: Mutex::new(Inner { rev: 1, ..Default::default() }), news: Condvar::new() });
+    pub fn start(home: PathBuf, codex: Option<PathBuf>, every: Duration) -> Arc<Store> {
+        let s = Arc::new(Store { home, codex, inner: Mutex::new(Inner { rev: 1, ..Default::default() }), news: Condvar::new() });
         s.refresh();
         let me = s.clone();
         std::thread::spawn(move || {
@@ -305,9 +311,18 @@ impl Store {
         self.news.notify_all();
     }
 
+    fn files(&self) -> Vec<Found> {
+        let mut all = scan(&self.home);
+        if let Some(c) = &self.codex {
+            all.extend(codex::scan(c));
+            all.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+        }
+        all
+    }
+
     /// Looks for new or changed files. Opening none of them, it is cheap enough to repeat every two seconds.
     fn refresh(&self) {
-        let files = scan(&self.home);
+        let files = self.files();
         let mut i = lock(&self.inner);
         let seen: HashSet<String> = files.iter().map(Found::key).collect();
         i.total = files.len();
@@ -423,7 +438,7 @@ impl Store {
         let t = match cached {
             Some(t) => t,
             None => {
-                let f = scan(&self.home).into_iter().find(|f| f.key() == key)?;
+                let f = self.files().into_iter().find(|f| f.key() == key)?;
                 Arc::new(Mutex::new(Trace::new(&f.file, !f.agent)))
             }
         };

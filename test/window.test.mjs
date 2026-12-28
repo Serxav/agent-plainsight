@@ -16,11 +16,11 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), dir = (n) => { co
 
 /** Starts a window of its own, with its own history, choices and temporary folder. */
 async function open(name, home) {
-  const env = { ...process.env, PLAINSIGHT_HOME: dir(`${name}-door`), CLAUDE_CONFIG_DIR: home, TMPDIR: dir(`${name}-tmp`), TEMP: dir(`${name}-tmp`), TMP: dir(`${name}-tmp`) }
+  const env = { ...process.env, PLAINSIGHT_HOME: dir(`${name}-door`), CLAUDE_CONFIG_DIR: home, CODEX_HOME: path.join(home, 'codex'), TMPDIR: dir(`${name}-tmp`), TEMP: dir(`${name}-tmp`), TMP: dir(`${name}-tmp`) }
   const p = spawn(ENGINE, ['--pipe'], { env, stdio: ['pipe', 'pipe', 'inherit'] }), [said] = await once(p.stdout, 'data')
   const [base, key] = JSON.parse(said).url.split('/#')
   const get = (x, headers = { 'x-plainsight-key': key }) => fetch(`${base}/api/${x}`, { headers }), post = (x, body) => fetch(`${base}/api/${x}`, { method: 'POST', headers: { 'x-plainsight-key': key }, body: JSON.stringify(body) })
-  const settled = async (mode = 'mine') => { for (;;) { const r = await (await get(`state?mode=${mode}`)).json(); if (r.rows.length && !r.pending) return r; await pause(30) } }
+  const settled = async (mode = 'mine') => { for (const end = Date.now() + 20_000; ;) { assert.ok(Date.now() < end, 'the window never had its jobs ready'); const r = await (await get(`state?mode=${mode}`)).json(); if (r.rows.length && !r.pending) return r; await pause(30) } }
   return { env, base, key, get, post, settled, async end() { p.stdin.end(); const [code] = await once(p, 'exit'); return code } }
 }
 let w
@@ -93,6 +93,22 @@ test('a conversation started as one agent belongs to it, and without a closing a
     { type: 'assistant', timestamp: '2026-12-01T10:00:05Z', message: { id: stop, model: 'claude-opus-5-6', stop_reason: stop, content: [stop === 'end_turn' ? { type: 'text', text: 'Done' } : { type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/x/a' } }] } }]
   const m = await open('alone', history('alone', [job('end_turn'), job('tool_use')]))
   try { assert.deepEqual((await m.settled()).rows.map((r) => [r.key.slice(-1), r.kind, r.type, r.state]).sort(), [['0', 'agent', 'painter', 'done'], ['1', 'agent', 'painter', 'cut']]) } finally { await m.end() }
+})
+
+test('work done by Codex is read too: steps, stumbles, cost and how it ended', async () => {
+  const id = '01a2a357-c8c7-77b0-8dad-0525c25a2e9b', home = dir('codex-home'), d = dir('codex-home/codex/sessions/2026/12/01'), at = (s) => new Date(Date.UTC(2026, 11, 1, 10, 0, s)).toISOString()
+  const line = (s, type, payload) => ({ timestamp: at(s), type, payload }), item = (s, x) => line(s, 'event_msg', { type: 'item_completed', started_at_ms: Date.parse(at(s - 2)), completed_at_ms: Date.parse(at(s)), item: x })
+  const run = (s, command, exit_code, aggregated_output = '') => item(s, { type: 'CommandExecution', id: `c${s}`, command: ['/bin/zsh', '-lc', command], status: exit_code ? 'failed' : 'completed', exit_code, aggregated_output })
+  const used = (s, total) => line(s, 'event_msg', { type: 'token_count', info: { total_token_usage: { total_tokens: total }, last_token_usage: { input_tokens: 100_000, cached_input_tokens: 50_000, cache_write_input_tokens: 10_000, output_tokens: 1000 } } })
+  const lines = [line(0, 'session_meta', { source: 'exec', cwd: '/x/bakery' }), line(0, 'turn_context', { model: 'gpt-6.3-astra' }), line(0, 'event_msg', { type: 'task_started' }), item(2, { type: 'UserMessage', content: [{ type: 'text', text: 'Bake the site' }] }),
+    run(5, 'rg oven', 1), item(8, { type: 'FileChange', id: 'f', status: 'completed', changes: { '/x/bakery/a.js': { type: 'add' } } }), run(12, 'npm test', 1, '1 failing'), used(13, 101_000), used(13, 101_000), item(15, { type: 'AgentMessage', content: [{ type: 'Text', text: 'All done.' }] }), line(16, 'event_msg', { type: 'task_complete' })]
+  fs.writeFileSync(path.join(d, `rollout-2026-12-01T10-00-00-${id}.jsonl`), lines.map((l) => JSON.stringify(l) + '\n').join('')); fs.writeFileSync(path.join(home, 'codex/session_index.jsonl'), JSON.stringify({ id, thread_name: 'The bakery site' }))
+  const m = await open('codex', home)
+  try {
+    const { rows: [r] } = await m.settled()
+    assert.deepEqual([r.by, r.kind, r.type, r.title, r.project, r.state, r.said, r.steps, r.files, r.fails.length, r.fails[0].why, r.red], ['codex', 'agent', 'codex', 'The bakery site', 'bakery', 'done', 'All done.', 5, 1, 1, 'tests', 3])
+    assert.ok(Math.abs(r.usd - 0.48) < 1e-9, 'a count written twice is paid once'); assert.equal((await (await m.get(`run/${id}`)).json()).task, 'Bake the site')
+  } finally { await m.end() }
 })
 
 test('Claude lists, reads and takes the window to a moment', async () => {

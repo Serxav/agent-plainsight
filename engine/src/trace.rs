@@ -52,6 +52,8 @@ pub struct Answer {
 struct Line<'a> {
     #[serde(borrow, default)]
     message: Option<&'a RawValue>,
+    #[serde(borrow, default)]
+    payload: Option<&'a RawValue>,
     #[serde(default, rename = "type")]
     kind: Value,
     #[serde(default)]
@@ -86,7 +88,8 @@ pub struct Trace {
     pub agent: Option<String>,
     pub api_error: Option<String>,
     pub ended: bool,
-    unpriced: HashSet<String>,
+    pub(crate) unpriced: HashSet<String>,
+    pub(crate) counted: u64,
     pub rev: u64,
     pub damaged: usize,
 }
@@ -199,12 +202,19 @@ impl Trace {
             self.agent = Some(cut(a, 80).to_owned()); // started as one agent: claude --agent <name>
         }
         // other kinds of line repeat the same content: counting them would double everything
+        let when = || d.timestamp.as_str().and_then(|x| chrono::DateTime::parse_from_rfc3339(x).ok()).map(|x| x.timestamp_millis() as f64 / 1000.0);
+        if let (Some(kind @ ("session_meta" | "turn_context" | "event_msg")), Some(raw)) = (d.kind.as_str(), d.payload) {
+            if let (Some(t), Some(p)) = (when(), value(raw.get())) {
+                self.codex(kind, &p, t);
+            }
+            return;
+        }
         let assistant = d.kind == "assistant";
         if !assistant && d.kind != "user" {
             return;
         }
         let Some(raw) = d.message else { return };
-        let Some(t) = d.timestamp.as_str().and_then(|x| chrono::DateTime::parse_from_rfc3339(x).ok()).map(|x| x.timestamp_millis() as f64 / 1000.0) else { return };
+        let Some(t) = when() else { return };
         let Some(m) = value(raw.get()) else {
             self.damaged += 1;
             return;
@@ -249,7 +259,7 @@ impl Trace {
     }
 
     /// What the person asked. In a conversation every request opens a chapter; an agent has one task.
-    fn request(&mut self, x: &str, t: f64) {
+    pub(crate) fn request(&mut self, x: &str, t: f64) {
         if x.is_empty() || re!(r"^(<[a-z-]+>|\[Request interrupted|This session is being continued)").is_match(x) {
             return;
         }
@@ -311,7 +321,7 @@ impl Trace {
         }
     }
 
-    fn add(&mut self, mut s: Step) {
+    pub(crate) fn add(&mut self, mut s: Step) {
         self.rev += 1;
         s.n = self.steps.len();
         s.rev = self.rev;

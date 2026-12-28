@@ -48,7 +48,7 @@ export async function spending(root, go) {
         h('div', { class: 'cols' }, [...perDay].map(([k, v], i) => { const e = h('div', { class: 'col', tabindex: 0, 'aria-label': `${dayName(k)}: ${usd(v)}` }, h('i', { style: { height: `${v / nice * 100}%` } }), (i === 0 || i === days.length - 1 || (days.length <= 7) || (i % Math.ceil(days.length / 6) === 0 && days.length - i > days.length / 9)) && h('small', {}, dayName(k, true))); return hint(e, () => h('div', {}, h('b', {}, usd(v)), h('small', {}, dayName(k)))) }))),
         h('details', {}, h('summary', {}, t('asTable')), h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('day')), h('th', {}, t('cost')))), h('tbody', {}, [...perDay].reverse().filter((x) => x[1]).map(([k, v]) => h('tr', {}, h('td', {}, dayName(k)), h('td', {}, usd(v))))))))),
     total > 0 && h('div', { class: 'three' }, h('div', { class: 'wide' }, bars(t('spWhat'), parts), again >= 40 && h('p', { class: 'dim' }, t('spTip', { n: again })))),
-    h('div', { class: 'three' }, bars(t('byProject'), group((r) => r.project)), bars(t('byType'), group((r) => (r.kind === 'agent' ? typeOf(r) : t('mainC')))), bars(t('byModel'), group((r, model) => MODELS(model) || t('unknown'))))))
+    h('div', { class: 'three' }, bars(t('byProject'), group((r) => r.project)), bars(t('byType'), group((r) => (r.kind === 'agent' ? typeOf(r) : r.by === 'codex' ? 'Codex' : t('mainC')))), bars(t('byModel'), group((r, model) => MODELS(model) || t('unknown'))))))
 }
 
 // ---------- connecting Claude
@@ -64,7 +64,7 @@ export function connect(root) {
 // ---------- Claude directing: its own work on the left, the agents it sent on the right
 let chosen = null
 export async function boss(root, go, again) {
-  const list = sorted().filter((r) => r.kind === 'session' && r.steps > 1).slice(0, 200)
+  const list = sorted().filter((r) => r.kind === 'session' && r.by !== 'codex' && r.steps > 1).slice(0, 200)
   if (!list.length) return root.replaceChildren(h('p', { class: 'wait' }, t('noBoss')))
   if (!list.some((r) => r.key === chosen)) chosen = (list.find(isLive) || list.find((r) => r.counts[4]) || list[0]).key
   const key = chosen, r = data.rows.get(key); if (again && root.dataset.boss === `${key}/${r.steps}/${r.state}`) return

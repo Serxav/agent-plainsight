@@ -1,4 +1,5 @@
-//! Agent Plainsight: see what your Claude Code agents do, in plain words. One program, nothing else to install.
+//! Agent Plainsight: see what your agents do, in plain words. One program, nothing else to install.
+mod codex;
 mod list;
 mod mcp;
 mod prices;
