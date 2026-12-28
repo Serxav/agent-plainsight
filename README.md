@@ -30,70 +30,68 @@ You do not need to be a programmer to read it.
 
 ## Install
 
-Pick the one you use. Either way you see the agents of both, and there is nothing to set up.
+**1. Paste one line in a terminal.** It needs nothing else installed.
 
-**Claude Code.** Paste this in the conversation:
-
-```
-/plugin install agent-plainsight --marketplace Serxav/agent-plainsight
-```
-
-**Codex.** Paste these two lines in a terminal, then open Codex again:
+macOS and Linux:
 
 ```
-codex plugin marketplace add Serxav/agent-plainsight
-codex plugin add agent-plainsight@plainsight
+curl -fsSL https://raw.githubusercontent.com/Serxav/agent-plainsight/main/install.sh | sh
 ```
 
-Now ask *“What did my agents do today? Open the window.”* It opens in your browser. The first time it downloads the program, about 2 MB, so give it a few seconds.
+Windows, in PowerShell:
 
-It finds what Claude Code and Codex have already saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
+```
+irm https://raw.githubusercontent.com/Serxav/agent-plainsight/main/install.ps1 | iex
+```
+
+**2. Open it.** Open a new terminal and type:
+
+```
+plainsight
+```
+
+On a Mac this opens the **Agent Plainsight** app, which is also in the Applications folder of your home. On Linux and Windows it opens in your browser.
+
+**3. That is all.** Your agents are already there: it finds what Claude Code and Codex have saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
+
+To update, paste the first line again.
+
+### Or from inside Claude Code or Codex
+
+With the plugin you can also ask *“Why did the last agent fail? Show me.”* and the window goes to the exact step.
+
+| | Claude Code | Codex |
+|:--|:--|:--|
+| **1. Install** | Paste in the conversation:<br>`/plugin install agent-plainsight --marketplace Serxav/agent-plainsight` | Paste in a terminal, one after the other:<br>`codex plugin marketplace add Serxav/agent-plainsight`<br>`codex plugin add agent-plainsight@plainsight` |
+| **2. Open the window** | Type `/agent-plainsight:plainsight` | Open Codex again and ask *“Open the Agent Plainsight window”* |
+| **3. Ask** | *“What did my agents do today?”* | *“What did my agents do today?”* |
+
+The first time, the plugin downloads the program, about 3 MB. Give it a few seconds. The window opens in your browser, or in the Mac app if you installed it with the line above.
 
 <details>
-<summary><b>Run it without the plugin, or as a Mac app</b></summary>
+<summary><b>Update or remove the plugin</b></summary>
 <br>
 
-You need [Git](https://git-scm.com/downloads). In a terminal, on macOS or Linux:
+In a terminal, and then open Claude Code or Codex again.
 
-```
-git clone https://github.com/Serxav/agent-plainsight
-cd agent-plainsight
-bin/agent-plainsight
-```
-
-On Windows, the last line is `bin\agent-plainsight.cmd`. The window opens in your browser; press Ctrl+C in the terminal to close it.
-
-**As a Mac app,** with its own window and icon: run `bash app/build.sh` in that same folder, then open Agent Plainsight from the Applications folder in your home. It needs macOS 14 and Apple's developer tools; if they are missing, it tells you how to get them.
+| | Claude Code | Codex |
+|:--|:--|:--|
+| **Update** | `claude plugin marketplace update plainsight`<br>`claude plugin update agent-plainsight@plainsight` | `codex plugin marketplace upgrade plainsight`<br>`codex plugin add agent-plainsight@plainsight` |
+| **Remove** | `claude plugin uninstall agent-plainsight@plainsight` | `codex plugin remove agent-plainsight@plainsight` |
 
 </details>
 
 <details>
-<summary><b>Update or remove it</b></summary>
+<summary><b>Remove everything</b></summary>
 <br>
 
-In a terminal, and then open Claude Code or Codex again. To update:
+macOS and Linux. It removes the command, the app and your choices, and never touches the history of your agents:
 
 ```
-claude plugin marketplace update plainsight
-claude plugin update agent-plainsight@plainsight
+curl -fsSL https://raw.githubusercontent.com/Serxav/agent-plainsight/main/install.sh | sh -s -- --uninstall
 ```
 
-```
-codex plugin marketplace upgrade plainsight
-codex plugin add agent-plainsight@plainsight
-```
-
-To remove it:
-
-```
-claude plugin uninstall agent-plainsight@plainsight
-```
-
-```
-codex plugin remove agent-plainsight@plainsight
-```
-
-The downloaded program and your choices live in `~/.agent-plainsight`. Delete that folder too and nothing is left.
+On Windows, delete `plainsight.exe` from the `.local\bin` folder of your user, and the `.agent-plainsight` folder.
 
 </details>
 
@@ -158,13 +156,9 @@ By day, project, agent and model. It can warn you when a day passes your limit.
 
 </details>
 
-### Ask, and it shows you
-
-The plugin also lets Claude and Codex use the window. Ask *“Why did the last agent fail? Show me.”* and it opens the exact step, with a note beside it.
-
 ## Privacy
 
-- **Nothing leaves your computer.** No account and no analytics. The plugin goes online once, to download the program from this project's releases, and checks its fingerprint before starting it.
+- **Nothing leaves your computer.** No account and no analytics. It goes online only to install or update the program, from this project's releases, and checks its fingerprint before using it.
 - **It only looks.** It reads files under `~/.claude` and `~/.codex` and never changes them. It cannot start, stop or change an agent.
 - **Only you can open it.** The window answers only on your own computer, with a new key at each start.
 - **When Claude or Codex read a job for you,** that text becomes part of your conversation with them, like anything else you show them.

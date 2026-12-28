@@ -130,7 +130,8 @@ impl Window {
             host: format!("127.0.0.1:{}", l.local_addr()?.port()), key: key.iter().map(|b| format!("{b:02x}")).collect(), mine: Store::start(claude_home(), Some(crate::codex::home()), Duration::from_secs(2)),
             samples: Default::default(), show: Default::default(), shown: AtomicU64::new(0), seen: AtomicU64::new(0), connected: AtomicU64::new(0), guests: AtomicUsize::new(0), closed: AtomicBool::new(false),
         });
-        write_private(&door_file(), &json!({ "base": format!("http://{}", w.host), "key": w.key, "pid": std::process::id(), "version": VERSION }).to_string())?;
+        let in_app = std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"));
+        write_private(&door_file(), &json!({ "base": format!("http://{}", w.host), "key": w.key, "pid": std::process::id(), "version": VERSION, "app": in_app }).to_string())?;
         let me = w.clone();
         std::thread::spawn(move || {
             for mut s in l.incoming().flatten() {

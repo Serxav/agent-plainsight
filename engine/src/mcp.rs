@@ -1,6 +1,6 @@
 //! The door for Claude: it can read the jobs and take the window to one exact moment. It never starts, stops or changes an agent.
 use crate::server::{VERSION, door_file};
-use crate::util::{cut, launch, open_browser, read_json, text};
+use crate::util::{cut, launch, mac_app, open_browser, open_mac_app, read_json, text};
 use crate::words::{cause_text, phrase};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ fn tools() -> Value {
     let job = json!({ "type": "string", "description": "Id of the job, the start of it, or words of its title. Empty: the latest agent." });
     let obj = |p: Value| json!({ "type": "object", "properties": p, "required": [], "additionalProperties": false });
     json!([
-        { "name": "open_window", "title": "Open the window", "description": "Opens the Agent Plainsight window in the browser, where the person sees what their agents do in plain words.", "inputSchema": obj(json!({})) },
+        { "name": "open_window", "title": "Open the window", "description": "Opens the Agent Plainsight window (the Mac app if it is installed, or the browser), where the person sees what their agents do in plain words.", "inputSchema": obj(json!({})) },
         { "name": "list_jobs", "title": "List jobs", "description": "Lists recent agents and conversations with their state, time, stumbles, warnings and estimated cost.", "inputSchema": obj(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 100 }, "only": { "type": "string", "enum": ["all", "agents", "working", "with_failures"] } })), "annotations": { "readOnlyHint": true } },
         { "name": "read_job", "title": "Read a job", "description": "Reads one job: what was asked, its failures with their cause, and its steps with their numbers.", "inputSchema": obj(json!({ "job": job, "from_step": { "type": "integer", "minimum": 1 } })), "annotations": { "readOnlyHint": true } },
         { "name": "show_moment", "title": "Show a moment", "description": "Takes the window to one step of a job and shows a short note beside it. Use it when explaining a failure: the person sees the exact moment while you explain. Without step it goes to the last failure.", "inputSchema": obj(json!({ "job": job, "step": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "maxLength": 600, "description": "One or two plain sentences in the person's language." } })) },
@@ -64,6 +64,21 @@ fn ready() -> Res<()> {
     }
     Ok(())
 }
+/// With the Mac app, the window is the app: it opens, or comes to the front. False without it.
+fn in_app() -> Res<bool> {
+    let Some(app) = mac_app() else { return Ok(false) };
+    if !open_mac_app(&app) {
+        return Ok(false);
+    }
+    for _ in 0..100 {
+        if read_json(&door_file()).is_some_and(|d| d["app"] == true) && call("about", None).is_ok() {
+            ready()?;
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(false)
+}
 fn open() -> Res<()> {
     let (host, key) = door()?;
     open_browser(&format!("http://{host}/#{key}"));
@@ -103,6 +118,9 @@ fn run(name: &str, a: &Value) -> Res<String> {
     let job = text(a, "job").unwrap_or("");
     match name {
         "open_window" => {
+            if in_app()? {
+                return Ok("The Agent Plainsight app is open.".into());
+            }
             ready()?;
             open()?;
             Ok("The window is open in the browser.".into())
@@ -141,10 +159,11 @@ fn run(name: &str, a: &Value) -> Res<String> {
             Ok(tidy(&v))
         }
         "show_moment" => {
+            let app = in_app()?;
             ready()?;
             let step = a["step"].as_u64().map(|n| n.saturating_sub(1));
             let r = call("show", Some(&json!({ "find": job, "step": step, "failure": step.is_none(), "note": a["note"] }))).map_err(|e| if e == "not found" { format!("No job matches “{job}”.") } else { e })?;
-            if r["watching"] != true {
+            if !app && r["watching"] != true {
                 open()?;
             }
             Ok(format!("The window shows “{}”{}.", text(&r, "title").or(text(&r, "key")).unwrap_or(""), r["step"].as_u64().map_or_else(String::new, |n| format!(", step {}", n + 1))))

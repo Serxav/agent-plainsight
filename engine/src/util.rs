@@ -70,6 +70,19 @@ pub fn write_private(f: &Path, body: &str) -> std::io::Result<()> {
     fs::rename(&tmp, f)
 }
 
+/// The Mac app, when the person has it. It keeps its own choices, so with another home it does not count.
+pub fn mac_app() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") || std::env::var_os("PLAINSIGHT_HOME").is_some_and(|x| !x.is_empty()) {
+        return None;
+    }
+    let ours = |a: &PathBuf| fs::read_to_string(a.join("Contents/Info.plist")).is_ok_and(|t| t.contains("io.github.agent-plainsight"));
+    [user_home().join("Applications"), "/Applications".into()].into_iter().map(|d| d.join("Agent Plainsight.app")).find(ours)
+}
+/// Opens the app, or brings it to the front.
+pub fn open_mac_app(app: &Path) -> bool {
+    std::process::Command::new("/usr/bin/open").arg(app).status().is_ok_and(|s| s.success())
+}
+
 /// Opens an address in the person's browser, on any system.
 pub fn open_browser(url: &str) {
     let (cmd, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {

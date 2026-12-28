@@ -8,8 +8,8 @@ command -v swiftc >/dev/null || { echo "The Mac developer tools are missing. Ins
 if [ -e "$app" ] && [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" != "$id" ]; then echo "There is another thing at $app. Nothing was changed."; exit 1; fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 new="$work/new.app"; mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" "$work/i.iconset" "$to"
-swiftc -O -swift-version 5 "$here/main.swift" -o "$new/Contents/MacOS/plainsight" -framework AppKit -framework WebKit -framework UserNotifications
-cp "$("$root/bin/agent-plainsight" --where)" "$new/Contents/MacOS/engine"
+swiftc -O -swift-version 5 -target "${CPU:-$(uname -m)}-apple-macos14.0" "$here/main.swift" -o "$new/Contents/MacOS/plainsight" -framework AppKit -framework WebKit -framework UserNotifications
+cp "${ENGINE:-$("$root/bin/agent-plainsight" --where)}" "$new/Contents/MacOS/engine"
 /usr/bin/sips -s format png -z 1024 1024 "$root/web/icon.svg" --out "$work/icon.png" >/dev/null
 for s in 16 32 128 256 512; do
   /usr/bin/sips -z $s $s "$work/icon.png" --out "$work/i.iconset/icon_${s}x${s}.png" >/dev/null

@@ -29,6 +29,11 @@ jobs:
           f=engine/target/${{ matrix.target }}/release/agent-plainsight
           if [ -f "$f.exe" ]; then f="$f.exe"; fi
           mkdir out && cp "$f" "out/${{ matrix.name }}"
+      - if: runner.os == 'macOS'   # the Mac app, with the same program inside
+        run: |
+          t=${{ matrix.target }}
+          ENGINE="$PWD/out/${{ matrix.name }}" CPU="${t%%-*}" bash app/build.sh "$PWD/app-out"
+          ditto -ck --keepParent "app-out/Agent Plainsight.app" "out/${{ matrix.name }}-app.zip"
       - uses: actions/upload-artifact@v4
         with: { name: '${{ matrix.name }}', path: out }
   publish:

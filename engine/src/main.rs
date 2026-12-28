@@ -16,10 +16,11 @@ use std::time::Duration;
 
 const HELP: &str = "Agent Plainsight: see what your Claude Code and Codex agents do, in plain words.
 
-  agent-plainsight            opens the window in your browser
-  agent-plainsight --no-open  only prints its address
-  agent-plainsight agents     lists your agents here (--all, --es, or the id of one)
-  agent-plainsight mcp        the door for Claude and Codex, used by the plugin
+  plainsight            opens the window: the Mac app if you have it, or your browser
+  plainsight --browser  opens it in your browser
+  plainsight --no-open  only prints its address
+  plainsight agents     lists your agents here (--all, --es, or the id of one)
+  plainsight mcp        the door for Claude and Codex, used by the plugin
 ";
 
 fn main() {
@@ -33,7 +34,8 @@ fn main() {
         }
         Some("--version" | "-V") => return println!("{}", server::VERSION),
         Some("--help" | "-h") => return print!("{HELP}"),
-        Some("--background" | "--pipe" | "--no-open") | None => {}
+        None if util::mac_app().is_some_and(|a| util::open_mac_app(&a)) => return println!("Agent Plainsight is open. For the browser: plainsight --browser"),
+        Some("--background" | "--pipe" | "--no-open" | "--browser") | None => {}
         Some(_) => {
             eprint!("{HELP}");
             std::process::exit(2);
