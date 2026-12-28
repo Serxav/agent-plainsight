@@ -1,0 +1,10 @@
+name: An idea
+description: Something you would like to see or do.
+body:
+  - type: textarea
+    id: need
+    attributes: { label: What would you like to know or do, and why? }
+    validations: { required: true }
+  - type: textarea
+    id: today
+    attributes: { label: How do you manage today? }

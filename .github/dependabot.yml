@@ -1,0 +1,4 @@
+version: 2
+updates:
+  - { package-ecosystem: cargo, directory: /engine, schedule: { interval: monthly }, groups: { pieces: { patterns: ['*'] } } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { actions: { patterns: ['*'] } } }

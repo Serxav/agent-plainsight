@@ -54,7 +54,7 @@ On a Mac this opens the **Agent Plainsight** app, which is also in the Applicati
 
 **3. That is all.** Your agents are already there: it finds what Claude Code and Codex have saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
 
-To update, paste the first line again.
+To update, type `plainsight update`. On Windows, paste the first line again.
 
 ### Or from inside Claude Code or Codex
 
@@ -207,13 +207,7 @@ English and Spanish, in light and dark.
 
 ## Contributing
 
-To build it you need [Rust](https://rustup.rs); to run every test, also [Node](https://nodejs.org) 22 or newer. `engine/` is the program, `web/` the window (no build step) and `app/` the Mac app. After any change:
-
-```
-cd engine && cargo test && cargo build --release && cd .. && node --test
-```
-
-Every change is tested on macOS, Linux and Windows. All the histories in the tests and the example are invented: please never add a real one.
+Ideas, problems and pull requests are welcome, and you do not need to program to open an issue. [How to take part](CONTRIBUTING.md) · [Report a security problem](SECURITY.md)
 
 ---
 

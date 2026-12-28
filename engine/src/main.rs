@@ -20,8 +20,22 @@ const HELP: &str = "Agent Plainsight: see what your Claude Code and Codex agents
   plainsight --browser  opens it in your browser
   plainsight --no-open  only prints its address
   plainsight agents     lists your agents here (--all, --es, or the id of one)
+  plainsight update     gets the latest version
   plainsight mcp        the door for Claude and Codex, used by the plugin
 ";
+
+/// The latest version, with the same line that installs it.
+fn update() {
+    const FROM: &str = "https://raw.githubusercontent.com/Serxav/agent-plainsight/main/install";
+    if cfg!(windows) {
+        return println!("Close Agent Plainsight and paste this in PowerShell:\n\n  irm {FROM}.ps1 | iex"); // a program cannot replace itself there
+    }
+    let done = std::process::Command::new("sh").args(["-c", &format!("s=$(curl -fsSL {FROM}.sh) && printf '%s\\n' \"$s\" | sh")]).status();
+    if !done.is_ok_and(|s| s.success()) {
+        eprintln!("Agent Plainsight: it could not be updated. You still have version {}.", server::VERSION);
+        std::process::exit(1);
+    }
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +46,7 @@ fn main() {
             let _ = list::main(&args[1..]); // the reader of a pipe may leave early
             return;
         }
+        Some("update") => return update(),
         Some("--version" | "-V") => return println!("{}", server::VERSION),
         Some("--help" | "-h") => return print!("{HELP}"),
         None if util::mac_app().is_some_and(|a| util::open_mac_app(&a)) => return println!("Agent Plainsight is open. For the browser: plainsight --browser"),
