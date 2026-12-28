@@ -12,7 +12,7 @@ A window for your Claude Code and Codex agents:<br>what they did, what needs you
 
 [Start](#start) · [What it tells you](#what-it-tells-you) · [Your data](#your-data-stays-yours) · [Good to know](#good-to-know)
 
-<img src="docs/film.webp" alt="A short film: you ask for one thing, seven agents get to work, the panel builds itself, one of them said done but its last tests failed, and one click goes to the exact moment" width="900">
+<img src="docs/film.webp" alt="A short film: your agents work and you cannot see it, so you ask once, seven agents take one job, the panel builds itself, you follow every job out and back, one says done but its last tests failed, and you rewind to the exact moment" width="900">
 
 </div>
 
