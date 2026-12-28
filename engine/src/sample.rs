@@ -84,7 +84,7 @@ impl Writer {
         Writer { file, name, t, model, lines: String::new(), n: 0, memory: 9000, id: String::new() }
     }
     fn line(&mut self, mut d: Value) {
-        d["timestamp"] = json!(chrono::DateTime::from_timestamp_millis((self.t * 1000.0) as i64).unwrap_or_default().to_rfc3339());
+        d["timestamp"] = json!(jiff::Timestamp::from_millisecond((self.t * 1000.0) as i64).unwrap_or_default().to_string());
         d["cwd"] = json!(CWD);
         self.lines += &format!("{d}\n");
     }
@@ -173,7 +173,7 @@ impl Maker<'_> {
     fn codex(&self, n: u32, job: &str, start: f64, home: &Path) -> std::io::Result<()> {
         let j = &self.s[job];
         let (mut lines, mut used) = (String::new(), 0);
-        let mut line = |t: f64, kind: &str, payload: Value| lines += &format!("{}\n", json!({ "timestamp": chrono::DateTime::from_timestamp_millis((t * 1000.0) as i64).unwrap_or_default().to_rfc3339(), "type": kind, "payload": payload }));
+        let mut line = |t: f64, kind: &str, payload: Value| lines += &format!("{}\n", json!({ "timestamp": jiff::Timestamp::from_millisecond((t * 1000.0) as i64).unwrap_or_default().to_string(), "type": kind, "payload": payload }));
         let program = |command: &str, out: &str| json!({ "type": "CommandExecution", "id": mark(command), "command": ["/bin/zsh", "-lc", command], "status": "completed", "exit_code": 0, "aggregated_output": out });
         line(start, "session_meta", json!({ "source": "exec", "cwd": CWD }));
         line(start, "turn_context", json!({ "model": "gpt-6.3-astra" }));

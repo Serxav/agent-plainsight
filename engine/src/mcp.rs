@@ -73,7 +73,7 @@ fn brief(r: &Value) -> Value {
     let n = |k: &str| r[k].as_f64().unwrap_or(0.0);
     let mut v = json!({
         "job": r["key"], "title": text(r, "title").unwrap_or(cut(r["task"].as_str().unwrap_or(""), 80)), "kind": r["kind"], "by": r["by"], "project": r["project"], "state": r["state"], "minutes": (n("active") / 6.0).round() / 10.0,
-        "steps": r["steps"], "failures": r["fails"].as_array().map_or(0, Vec::len), "usd_estimate": (n("usd") * 1000.0).round() / 1000.0, "last_change": chrono::DateTime::from_timestamp(n("updated") as i64, 0).map(|d| d.to_rfc3339()),
+        "steps": r["steps"], "failures": r["fails"].as_array().map_or(0, Vec::len), "usd_estimate": (n("usd") * 1000.0).round() / 1000.0, "last_change": jiff::Timestamp::from_second(n("updated") as i64).ok().map(|d| d.to_string()),
     });
     if !r["type"].is_null() {
         v["type"] = r["type"].clone();

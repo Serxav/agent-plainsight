@@ -22,5 +22,5 @@ jobs:
         working-directory: engine
       - run: cargo build --release --locked
         working-directory: engine
-      - run: npm install --global @anthropic-ai/claude-code   # to see Claude Code start the plugin; it needs no account
+      - run: npm install --global @anthropic-ai/claude-code @openai/codex   # to see both start the plugin; it needs no account
       - run: node --test

@@ -1,0 +1,24 @@
+{
+  "name": "agent-plainsight",
+  "version": "0.1.0",
+  "description": "A local window that shows what your agents did, where they failed, why, and what it cost. In plain words.",
+  "author": { "name": "Serxav" },
+  "homepage": "https://github.com/Serxav/agent-plainsight",
+  "repository": "https://github.com/Serxav/agent-plainsight",
+  "license": "MIT",
+  "keywords": ["agents", "subagents", "observability", "cost", "dashboard"],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "Agent Plainsight",
+    "shortDescription": "See what your agents really did",
+    "longDescription": "A window on your own computer that shows what your Codex and Claude Code agents did, which jobs need a look, why they failed and what they cost, in plain words.",
+    "developerName": "Serxav",
+    "websiteURL": "https://github.com/Serxav/agent-plainsight",
+    "category": "Productivity",
+    "capabilities": ["Read"],
+    "brandColor": "#257de0",
+    "logo": "./.claude-plugin/icon.png",
+    "composerIcon": "./.claude-plugin/icon.png"
+  }
+}

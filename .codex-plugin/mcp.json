@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "plainsight": { "command": "./bin/agent-plainsight", "args": ["mcp"], "cwd": "." }
+  }
+}

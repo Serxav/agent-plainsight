@@ -1,0 +1,18 @@
+name: Something is wrong
+description: The window does not start, shows something odd, or gives a wrong reading.
+body:
+  - type: markdown
+    attributes:
+      value: "**Please do not paste a real history, and check your screenshots.** They can contain private code, names and keys. The **Example** button is a safe way to show a problem."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, and what did you expect? }
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes: { label: Your computer, options: [macOS, Windows, Linux] }
+    validations: { required: true }
+  - type: dropdown
+    id: from
+    attributes: { label: How you opened it, options: [Claude Code plugin, Codex plugin, Mac app, From a terminal] }
+    validations: { required: true }

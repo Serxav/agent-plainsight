@@ -30,29 +30,70 @@ You do not need to be a programmer to read it.
 
 ## Install
 
-In Claude Code:
+Pick the one you use. Either way you see the agents of both, and there is nothing to set up.
+
+**Claude Code.** Paste this in the conversation:
 
 ```
 /plugin install agent-plainsight --marketplace Serxav/agent-plainsight
 ```
 
-Then ask *“What did my agents do today?”* or type `/agent-plainsight:plainsight`.
+**Codex.** Paste these two lines in a terminal, then open Codex again:
 
-There is nothing to set up. It finds what Claude Code and Codex have already saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
+```
+codex plugin marketplace add Serxav/agent-plainsight
+codex plugin add agent-plainsight@plainsight
+```
+
+Now ask *“What did my agents do today? Open the window.”* It opens in your browser. The first time it downloads the program, about 2 MB, so give it a few seconds.
+
+It finds what Claude Code and Codex have already saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
 
 <details>
 <summary><b>Run it without the plugin, or as a Mac app</b></summary>
 <br>
 
-You need [Rust](https://rustup.rs):
+You need [Git](https://git-scm.com/downloads). In a terminal, on macOS or Linux:
 
 ```
 git clone https://github.com/Serxav/agent-plainsight
-cd agent-plainsight/engine
-cargo run --release
+cd agent-plainsight
+bin/agent-plainsight
 ```
 
-For a Mac app with its own window and icon, run `bash app/build.sh` from the `agent-plainsight` folder. It goes to the Applications folder in your home.
+On Windows, the last line is `bin\agent-plainsight.cmd`. The window opens in your browser; press Ctrl+C in the terminal to close it.
+
+**As a Mac app,** with its own window and icon: run `bash app/build.sh` in that same folder, then open Agent Plainsight from the Applications folder in your home. It needs macOS 14 and Apple's developer tools; if they are missing, it tells you how to get them.
+
+</details>
+
+<details>
+<summary><b>Update or remove it</b></summary>
+<br>
+
+In a terminal, and then open Claude Code or Codex again. To update:
+
+```
+claude plugin marketplace update plainsight
+claude plugin update agent-plainsight@plainsight
+```
+
+```
+codex plugin marketplace upgrade plainsight
+codex plugin add agent-plainsight@plainsight
+```
+
+To remove it:
+
+```
+claude plugin uninstall agent-plainsight@plainsight
+```
+
+```
+codex plugin remove agent-plainsight@plainsight
+```
+
+The downloaded program and your choices live in `~/.agent-plainsight`. Delete that folder too and nothing is left.
 
 </details>
 
@@ -78,7 +119,7 @@ Every stumble is marked on the timeline, with what it means and what you can do 
 
 ### The journey of a request
 
-What you asked, which agents Claude sent, who worked at the same time and what came back. Press **Play the journey** and follow it.
+What you asked, which agents were sent, who worked at the same time and what came back. Press **Play the journey** and follow it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/journey-dark.webp">
@@ -117,16 +158,16 @@ By day, project, agent and model. It can warn you when a day passes your limit.
 
 </details>
 
-### Ask Claude to show you
+### Ask, and it shows you
 
-The plugin also lets Claude use the window. Ask *“Why did the last agent fail? Show me.”* and it opens the exact step, with a note beside it.
+The plugin also lets Claude and Codex use the window. Ask *“Why did the last agent fail? Show me.”* and it opens the exact step, with a note beside it.
 
 ## Privacy
 
 - **Nothing leaves your computer.** No account and no analytics. The plugin goes online once, to download the program from this project's releases, and checks its fingerprint before starting it.
 - **It only looks.** It reads files under `~/.claude` and `~/.codex` and never changes them. It cannot start, stop or change an agent.
 - **Only you can open it.** The window answers only on your own computer, with a new key at each start.
-- **When Claude reads a job for you,** that text becomes part of your conversation with Claude, like anything else you show it.
+- **When Claude or Codex read a job for you,** that text becomes part of your conversation with them, like anything else you show them.
 
 ## Questions
 
@@ -172,7 +213,7 @@ English and Spanish, in light and dark.
 
 ## Contributing
 
-`engine/` is the program, `web/` the window (no build step) and `app/` the Mac app. After any change:
+You need [Rust](https://rustup.rs) and [Node](https://nodejs.org) 22 or newer, only for the tests. `engine/` is the program, `web/` the window (no build step) and `app/` the Mac app. After any change:
 
 ```
 cd engine && cargo test && cargo build --release && cd .. && node --test
@@ -182,4 +223,4 @@ Every change is tested on macOS, Linux and Windows. All the histories in the tes
 
 ---
 
-<p align="center">Independent project, not affiliated with Anthropic or OpenAI. <a href="LICENSE">MIT license</a>.</p>
+<p align="center">Independent project, not affiliated with Anthropic or OpenAI. <a href="LICENSE">MIT license</a> · <a href="THIRD-PARTY-LICENSES.txt">open source it includes</a></p>

@@ -102,7 +102,7 @@ function pointed() {
   $('intro').hidden = true; $('shell').inert = false
   location.hash = `#/job/${w.key}${w.n === null ? '' : `/${w.n}`}`
   const g = $('guide'); g.hidden = !w.note
-  g.replaceChildren(h('b', {}, t('claude')), h('p', {}, w.note), h('button', { onclick: () => { g.hidden = true } }, t('gotIt')))
+  g.replaceChildren(h('b', {}, t('noteT')), h('p', {}, w.note), h('button', { onclick: () => { g.hidden = true } }, t('gotIt')))
   native?.postMessage({ kind: 'front' })
 }
 

@@ -14,12 +14,12 @@ mod words;
 use std::io::Read;
 use std::time::Duration;
 
-const HELP: &str = "Agent Plainsight: see what your Claude Code agents do, in plain words.
+const HELP: &str = "Agent Plainsight: see what your Claude Code and Codex agents do, in plain words.
 
   agent-plainsight            opens the window in your browser
   agent-plainsight --no-open  only prints its address
   agent-plainsight agents     lists your agents here (--all, --es, or the id of one)
-  agent-plainsight mcp        the door for Claude, used by the plugin
+  agent-plainsight mcp        the door for Claude and Codex, used by the plugin
 ";
 
 fn main() {

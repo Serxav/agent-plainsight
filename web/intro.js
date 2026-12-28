@@ -1,7 +1,7 @@
 // The first pages: what this is, what it answers, what it is good for, and how to begin.
 import { $, LANES, copyLine, h, icon, s } from './ui.js'
 import { setPref } from './net.js'
-import { LINE, lang, setLang, t } from './text.js'
+import { LINE, LINE_CODEX, lang, setLang, t } from './text.js'
 
 let page = 0, moved = false
 export function intro(go, at = 0) {
@@ -11,7 +11,7 @@ export function intro(go, at = 0) {
     () => [h('div', { class: 'hero' }, score()), h('h1', {}, t('i1T')), h('p', {}, t('i1P'))],
     () => [h('h1', {}, t('i2T')), h('div', { class: 'four' }, t('i2').map(([q, a], i) => h('div', {}, icon(['look', 'stumbles', 'unknown', 'spend'][i]), h('h2', {}, q), h('p', {}, a))))],
     () => [h('h1', {}, t('i3T')), h('div', { class: 'uses' }, t('i3').map(([q, a]) => h('div', {}, h('h2', {}, q), h('p', {}, a)))), h('p', {}, t('i3N'))],
-    () => [h('h1', {}, t('i4T')), h('p', {}, t('i4P')), h('h2', { class: 'small' }, t('connectLine')), copyLine(LINE)],
+    () => [h('h1', {}, t('i4T')), h('p', {}, t('i4P')), h('h2', { class: 'small' }, t('co1')), copyLine(LINE), h('h2', { class: 'small' }, t('co1x')), copyLine(LINE_CODEX)],
   ]
   const draw = () => {
     const last = page === pages.length - 1

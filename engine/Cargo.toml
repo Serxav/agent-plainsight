@@ -3,14 +3,14 @@ name = "agent-plainsight"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "See what your Claude Code agents are doing, in plain words."
+description = "See what your Claude Code and Codex agents did, in plain words."
 repository = "https://github.com/Serxav/agent-plainsight"
 
 [dependencies]
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ctrlc = { version = "3", features = ["termination"] }
 getrandom = "0.3"
+jiff = "1.1.1"
 memchr = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }

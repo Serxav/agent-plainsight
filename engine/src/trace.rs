@@ -202,7 +202,7 @@ impl Trace {
             self.agent = Some(cut(a, 80).to_owned()); // started as one agent: claude --agent <name>
         }
         // other kinds of line repeat the same content: counting them would double everything
-        let when = || d.timestamp.as_str().and_then(|x| chrono::DateTime::parse_from_rfc3339(x).ok()).map(|x| x.timestamp_millis() as f64 / 1000.0);
+        let when = || d.timestamp.as_str().and_then(|x| x.parse::<jiff::Timestamp>().ok()).map(|x| x.as_millisecond() as f64 / 1000.0);
         if let (Some(kind @ ("session_meta" | "turn_context" | "event_msg")), Some(raw)) = (d.kind.as_str(), d.payload) {
             if let (Some(t), Some(p)) = (when(), value(raw.get())) {
                 self.codex(kind, &p, t);
@@ -376,7 +376,7 @@ mod tests {
     use std::io::Write;
 
     fn at(s: i64) -> String {
-        chrono::DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        jiff::Timestamp::from_second(1_800_000_000 + s).unwrap().to_string()
     }
     fn says(s: i64, id: &str, content: Value) -> Value {
         json!({ "type": "assistant", "timestamp": at(s), "cwd": "/work/bakery", "message": { "id": id, "model": "claude-opus-5-6", "content": content, "stop_reason": "tool_use", "usage": { "input_tokens": 1000, "output_tokens": 100 } } })

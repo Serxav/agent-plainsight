@@ -4,7 +4,6 @@ use crate::prices::Cost;
 use crate::scan::{Found, agent_state, entries, scan, session_title};
 use crate::trace::{Step, Trace};
 use crate::util::{base, cut, len16, re};
-use chrono::TimeZone;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -414,11 +413,11 @@ impl Store {
     pub fn spend(&self) -> Vec<Value> {
         let mut rows: Vec<Arc<Row>> = lock(&self.inner).rows.values().cloned().collect();
         rows.sort_by(|a, b| a.start.unwrap_or(0.0).total_cmp(&b.start.unwrap_or(0.0)));
-        let (mut seen, mut out) = (HashSet::new(), Vec::new());
+        let (here, mut seen, mut out) = (jiff::tz::TimeZone::system(), HashSet::new(), Vec::new());
         for r in &rows {
             let mut days: Vec<(String, &str, Cost, f64)> = Vec::new();
             for m in r.money.iter().filter(|m| seen.insert(m.id.as_str())) {
-                let day = chrono::Local.timestamp_opt(m.t as i64, 0).single().map_or_else(String::new, |d| d.format("%Y-%m-%d").to_string());
+                let day = jiff::Timestamp::from_second(m.t as i64).map_or_else(|_| String::new(), |d| here.to_datetime(d).date().to_string());
                 let at = days.iter().position(|d| d.0 == day && d.1 == m.model).unwrap_or_else(|| {
                     days.push((day, &m.model, Cost::default(), 0.0));
                     days.len() - 1

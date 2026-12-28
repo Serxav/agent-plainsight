@@ -2,7 +2,7 @@
 import { MODELS, about, copyLine, dayKey, dayName, faceOf, h, hint, hour, icon, many, nameOf, num, pill, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
 import { bad, data, get, inScope, isLive, prefs, setPref, sorted } from './net.js'
 import { team } from './flow.js'
-import { LINE, lang, t } from './text.js'
+import { LINE, LINE_CODEX, lang, t } from './text.js'
 import { phrase } from './words.js'
 
 const link = (r, n) => `#/job/${r.key}${n == null ? '' : `/${n}`}`
@@ -51,11 +51,12 @@ export async function spending(root, go) {
     h('div', { class: 'three' }, bars(t('byProject'), group((r) => r.project)), bars(t('byType'), group((r) => (r.kind === 'agent' ? typeOf(r) : r.by === 'codex' ? 'Codex' : t('mainC')))), bars(t('byModel'), group((r, model) => MODELS(model) || t('unknown'))))))
 }
 
-// ---------- connecting Claude
+// ---------- connecting Claude or Codex
 export function connect(root) {
   root.replaceChildren(h('div', { class: 'page narrow' }, h('header', { class: 'top' }, h('h1', {}, t('coT')), h('p', { class: 'lead' }, t('coP'))),
     h('p', { class: `link-state ${data.claude ? 'yes' : ''}` }, icon(data.claude ? 'done' : 'open'), data.claude ? t('coYes') : t('coNo')),
     h('section', {}, h('h2', {}, t('co1')), copyLine(LINE)),
+    h('section', {}, h('h2', {}, t('co1x')), copyLine(LINE_CODEX)),
     h('section', {}, h('h2', {}, t('co2')), h('ul', { class: 'asks' }, t('coQ').map((q) => h('li', {}, q)))),
     h('section', {}, h('h2', {}, t('coOpen')), copyLine('/agent-plainsight:plainsight')),
     h('section', {}, h('h2', {}, t('coWhat')), h('p', { class: 'dim' }, t('coWhatP')))))
