@@ -19,6 +19,8 @@ A window onto your Claude Code and Codex agents:<br>what they did, where they fa
   <img src="docs/film.webp" alt="A short film: your agents work and you cannot see it, so you ask once, seven agents take one job, the panel builds itself, you follow every job out and back, one says done but its last tests failed, and you rewind to the exact moment" width="800">
 </picture>
 
+<a href="https://github.com/user-attachments/assets/b41510c7-47dd-441a-b7f7-fb01487f8a47">▶ Watch it with sound</a>
+
 </div>
 
 <br>
