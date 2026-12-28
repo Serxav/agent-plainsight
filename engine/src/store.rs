@@ -167,6 +167,8 @@ pub struct Row {
     pub by: &'static str,
     pub session: Option<String>,
     pub call: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<String>, // the agents this agent sent, by their call
     pub api_error: Option<String>,
     pub title: Option<String>,
     pub task: String,
@@ -240,7 +242,7 @@ fn summary(key: String, f: &Found, t: &Trace) -> Row {
     let (d, agent) = (doubts(&t.steps), f.agent || t.agent.is_some());
     let project = t.cwd.as_deref().map_or("", base);
     Row {
-        kind: if agent { "agent" } else { "session" }, by: if f.codex { "codex" } else { "claude" }, session: f.agent.then(|| f.session.clone()), call: f.call.clone(), api_error: t.api_error.clone(),
+        kind: if agent { "agent" } else { "session" }, by: if f.codex { "codex" } else { "claude" }, session: f.agent.then(|| f.session.clone()), call: f.call.clone(), sent: if agent { t.steps.iter().filter(|s| s.kind == "agent").filter_map(|s| s.id.clone()).collect() } else { Vec::new() }, api_error: t.api_error.clone(),
         title: if f.agent || f.codex { f.title.clone() } else { session_title(&f.file).or_else(|| f.open.as_ref()?.name.clone()) }, task: cut(&t.task, 240).to_owned(),
         agent: f.kind.clone().or_else(|| t.agent.clone()).or_else(|| f.agent.then(|| "general-purpose".to_owned())), model: t.model.clone().or_else(|| f.model.clone()),
         project: if project.is_empty() { &f.project } else { project }.to_owned(), start: t.first, end: t.last, updated: f.updated, active: t.active(), steps: t.steps.len(), counts, files: files.len(), fails,

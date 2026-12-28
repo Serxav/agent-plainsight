@@ -8,8 +8,10 @@ import * as pages from './pages.js'
 import * as player from './player.js'
 import { intro } from './intro.js'
 import { today } from './today.js'
+import * as trip from './journey.js'
 
-const PAGES = ['today', 'flow', 'boss', 'jobs', 'stumbles', 'compare', 'spend', 'learn', 'connect']
+const PAGES = ['today', 'flow', 'boss', 'jobs', 'spend', 'compare', 'stumbles', 'learn', 'connect']
+const TABS = [['today'], ['flow'], ['boss'], ['jobs'], ['spend', 'compare', 'stumbles']], HELP = ['learn', 'connect']   // five places; the last one, and help, have rooms
 const native = window.webkit?.messageHandlers?.plainsight   // inside the Mac app
 let shown = '', lost = 0, lastPaint = 0, late = null, teamAt = 0
 
@@ -36,10 +38,12 @@ function side() {
 }
 function tabs() {
   const at = route().page, other = lang === 'es' ? 'en' : 'es', on = !!prefs.alerts
-  $('tabs').replaceChildren(...PAGES.map((p) => h('a', { href: `#/${p}`, 'aria-current': p === at ? 'page' : null }, t(p))), h('span', { class: 'gap' }),
+  const rooms = [...TABS, HELP].find((x) => x.includes(at))
+  $('rooms').replaceChildren(...(rooms.length < 2 ? [] : rooms.map((p) => h('a', { href: `#/${p}`, 'aria-current': p === at ? 'page' : null }, t(p)))), rooms === HELP ? h('button', { class: 'soft', onclick: () => intro(go) }, t('intro')) : '')
+  $('tabs').replaceChildren(...TABS.map((x) => h('a', { href: `#/${x[0]}`, 'aria-current': x.includes(at) ? 'page' : null }, t(`tab_${x[0]}`))), h('span', { class: 'gap' }),
     (native || window.Notification) && h('button', { class: 'round', 'aria-pressed': String(on), title: on ? t('alertsOn') : t('alertsOff'), 'aria-label': on ? t('alertsOn') : t('alertsOff'), onclick: alertsToggle }, icon('bell')),
     h('button', { class: 'round', title: t('theme'), 'aria-label': t('theme'), onclick: () => { theme((document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark'); player.redraw() } }, icon('theme')),
-    h('button', { class: 'round', title: t('intro'), 'aria-label': t('intro'), onclick: () => intro(go) }, icon('intro')),
+    h('a', { class: 'round', href: '#/learn', title: t('help'), 'aria-label': t('help'), 'aria-current': HELP.includes(at) ? 'page' : null }, icon('intro')),
     h('button', { class: 'round word', lang: other, 'aria-label': other === 'en' ? 'English' : 'Español', onclick: () => speak(other) }, other.toUpperCase()))
   $('tabs').querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
 }
@@ -52,12 +56,13 @@ function draw(again) {
   if (!data.ready) return root.replaceChildren(h('p', { class: 'wait' }, t('loading')))
   if (moved) { shown = id; tabs(); side(); if (was !== page) { root.replaceChildren(); root.scrollTop = 0; delete root.dataset.boss }; root.className = page }
   if (page !== 'flow') flow.leave()
+  if (page !== 'boss') trip.leave()
   if (page !== 'flow' && page !== 'jobs') player.close()
   if (!data.rows.size) { player.close(); flow.leave(); return root.replaceChildren(data.pending ? h('p', { class: 'wait' }, t('reading', { n: num(data.pending) })) : h('div', { class: 'blank' }, h('h1', {}, t('emptyT')), h('p', {}, t('empty')), h('button', { class: 'main', onclick: () => go('sample') }, t('seeSample')))) }
   if (page === 'flow') { if (type) { if (moved) flow.drawAgent(root, type, key, n).catch(() => {}) } else flow.drawTeam(root); return }
   if (page === 'jobs') return moved || !$('list') ? jobs.draw(root, key, n) : jobs.list()
   const top = root.scrollTop
-  ;({ today, boss: pages.boss, stumbles: pages.stumbles, compare: pages.compare, spend: pages.spending, learn: pages.learn, connect: pages.connect })[page](root, go, again && !moved)
+  ;({ today, boss: trip.journey, stumbles: pages.stumbles, compare: pages.compare, spend: pages.spending, learn: pages.learn, connect: pages.connect })[page](root, go, again && !moved)
   if (!moved && page !== 'boss') root.scrollTop = top
 }
 
@@ -80,7 +85,7 @@ function soon() {
   const redraw = () => {
     late = null
     const { page, type } = route()
-    if (page === 'learn' || (page === 'flow' && (type || document.querySelector('.board .card, .view.held')))) return
+    if (page === 'learn' || (page === 'boss' && (trip.busy() || document.querySelector('.view.held'))) || (page === 'flow' && (type || document.querySelector('.board .card, .view.held')))) return
     if (page !== 'jobs' && (document.querySelector('#main :focus-visible, #main details[open]') || !getSelection().isCollapsed)) return
     lastPaint = Date.now(); draw(true)
   }
@@ -105,6 +110,7 @@ function pointed() {
 async function alertsToggle() {
   if (prefs.alerts) setPref('alerts', null)
   else if (native || await Notification.requestPermission() === 'granted') setPref('alerts', true)
+  if (prefs.alerts) native?.postMessage({ kind: 'ask', text: t('alertsNo') })   // now, and not when the first alert is due
   tabs()
 }
 function say(text, href) {

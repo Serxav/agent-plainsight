@@ -59,7 +59,7 @@ test('one job: steps, picture, children and only what is new', async () => {
   assert.equal((await w.get(`image/${job.key}/0?mode=en`)).status, 404)
   assert.equal((await (await w.get(`run/${job.key}?mode=en&since=${r.rev}`)).json()).steps.length, 0)
   assert.equal((await (await w.get(`run/${job.session}?mode=en`)).json()).children.length, 6)
-  for (const a of rows.filter((x) => x.kind === 'agent')) { const run = await (await w.get(`run/${a.session}?mode=en`)).json(); assert.ok(run.steps.some((x) => x.id === a.call), a.title) }
+  for (const a of rows.filter((x) => x.kind === 'agent' && x.session)) { const run = await (await w.get(`run/${a.session}?mode=en`)).json(); assert.ok(run.steps.some((x) => x.id === a.call), a.title) }
 })
 
 test('an agent that says it finished with its last tests failing is pointed out', async () => {
@@ -93,6 +93,16 @@ test('a conversation started as one agent belongs to it, and without a closing a
     { type: 'assistant', timestamp: '2026-12-01T10:00:05Z', message: { id: stop, model: 'claude-opus-5-6', stop_reason: stop, content: [stop === 'end_turn' ? { type: 'text', text: 'Done' } : { type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/x/a' } }] } }]
   const m = await open('alone', history('alone', [job('end_turn'), job('tool_use')]))
   try { assert.deepEqual((await m.settled()).rows.map((r) => [r.key.slice(-1), r.kind, r.type, r.state]).sort(), [['0', 'agent', 'painter', 'done'], ['1', 'agent', 'painter', 'cut']]) } finally { await m.end() }
+})
+
+test('an agent that sends another one says which', async () => {
+  const id = '0b1c2d3e-0000-4000-8000-000000000001', home = dir('nested'), d = dir(`nested/projects/-x-bakery/${id}/subagents`), at = (s) => new Date(Date.UTC(2026, 11, 1, 10, 0, s)).toISOString()
+  const send = (s, call) => JSON.stringify({ type: 'assistant', timestamp: at(s), cwd: '/x/bakery', message: { id: `m${call}`, model: 'claude-opus-5-6', content: [{ type: 'tool_use', id: call, name: 'Agent', input: { description: 'x' } }], usage: {} } })
+  const end = (s) => JSON.stringify({ type: 'assistant', timestamp: at(s), message: { id: `e${s}`, model: 'claude-opus-5-6', content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn', usage: {} } })
+  fs.writeFileSync(path.join(home, `projects/-x-bakery/${id}.jsonl`), [JSON.stringify({ type: 'user', timestamp: at(0), message: { content: 'Bake' } }), send(1, 'call_1'), end(30)].join('\n') + '\n')
+  for (const [name, call, lines] of [['a1', 'call_1', [send(3, 'call_2'), end(20)]], ['a2', 'call_2', [end(10)]]]) { fs.writeFileSync(path.join(d, `agent-${name}.jsonl`), lines.join('\n') + '\n'); fs.writeFileSync(path.join(d, `agent-${name}.meta.json`), JSON.stringify({ agentType: name, toolUseId: call, finished: true })) }
+  const m = await open('nested', home)
+  try { const { rows } = await m.settled(), by = (x) => rows.find((r) => r.type === x); assert.deepEqual(by('a1').sent, ['call_2']); assert.equal(by('a2').call, 'call_2'); assert.equal(by('a2').sent, undefined) } finally { await m.end() }
 })
 
 test('work done by Codex is read too: steps, stumbles, cost and how it ended', async () => {

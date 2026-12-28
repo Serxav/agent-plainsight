@@ -169,6 +169,37 @@ impl Maker<'_> {
         w.lines += &format!("{}\n", json!({ "type": "ai-title", "aiTitle": self.s[title], "sessionId": uuid(n) }));
         w.flush()
     }
+    /// Another program, Codex, that Claude asked for a second opinion. It keeps its history in its own way.
+    fn codex(&self, n: u32, job: &str, start: f64, home: &Path) -> std::io::Result<()> {
+        let j = &self.s[job];
+        let (mut lines, mut used) = (String::new(), 0);
+        let mut line = |t: f64, kind: &str, payload: Value| lines += &format!("{}\n", json!({ "timestamp": chrono::DateTime::from_timestamp_millis((t * 1000.0) as i64).unwrap_or_default().to_rfc3339(), "type": kind, "payload": payload }));
+        let program = |command: &str, out: &str| json!({ "type": "CommandExecution", "id": mark(command), "command": ["/bin/zsh", "-lc", command], "status": "completed", "exit_code": 0, "aggregated_output": out });
+        line(start, "session_meta", json!({ "source": "exec", "cwd": CWD }));
+        line(start, "turn_context", json!({ "model": "gpt-6.3-astra" }));
+        let mut t = start;
+        for (secs, item) in [
+            (0.0, json!({ "type": "UserMessage", "content": [{ "type": "text", "text": j[1] }] })),
+            (3.0, program("cat shop/checkout.js", "export function pay(basket) {}")),
+            (4.0, program("cat shop/basket.js", "export function add(bread) {}")),
+            (19.0, program("node --test shop/checkout.test.js", "18 passing")),
+            (4.0, json!({ "type": "ImageView", "id": "view", "path": format!("{CWD}/photos/shop-2.png") })),
+            (5.0, json!({ "type": "AgentMessage", "content": [{ "type": "Text", "text": j[2] }] })),
+        ] {
+            let from = t;
+            t += secs + 1.0;
+            used += 9_000;
+            line(t, "event_msg", json!({ "type": "item_completed", "item": item, "started_at_ms": from * 1000.0, "completed_at_ms": t * 1000.0 }));
+            line(t, "event_msg", json!({ "type": "token_count", "info": { "total_token_usage": { "total_tokens": used }, "last_token_usage": { "input_tokens": 8_700, "cached_input_tokens": 7_000, "cache_write_input_tokens": 0, "output_tokens": 300 } } }));
+        }
+        line(t, "event_msg", json!({ "type": "task_complete" }));
+        let dir = home.join("codex/sessions/2026/12/01");
+        fs::create_dir_all(&dir)?;
+        let file = dir.join(format!("rollout-2026-12-01T10-00-00-{}.jsonl", uuid(n)));
+        fs::write(&file, lines)?;
+        fs::File::options().append(true).open(&file)?.set_modified(UNIX_EPOCH + Duration::from_secs_f64(t))?;
+        fs::write(home.join("codex/session_index.jsonl"), json!({ "id": uuid(n), "thread_name": j[0] }).to_string())
+    }
     #[allow(clippy::too_many_arguments)]
     fn agent(&self, n: u32, job: &str, kind: &str, model: &'static str, start: f64, acts: Vec<Act>, finished: bool) -> std::io::Result<Writer> {
         let j = &self.s[job];
@@ -217,17 +248,18 @@ impl Sample {
         m.agent(2, "copy", m.who("writer"), SONNET, now - 2.0 * DAY + 15.0, vec![read("data/breads.json"), read("news/autumn.md"), write("news/descriptions.md", 30.0), edit("news/descriptions.md", 4.0)], true)?;
         m.agent(2, "check", m.who("check"), HAIKU, now - 2.0 * DAY + 110.0, vec![read("news/christmas.md"), falls(page("WebFetch", "url", "https://miga-bakery.example/shop", 3.0), "Request failed with status code 404"), run("node check-links.js", d("links"), 22.0), edit("news/christmas.md", 4.0)], true)?;
 
-        let s0 = now - 47.0 * 60.0;
-        m.session(1, "shop", s0, "shopAsk", vec![read("README.md"), m.send(1, "explore", 130.0), m.send(1, "prices", 210.0), m.send(1, "pages", 900.0), m.send(1, "photos", 60.0), m.send(1, "review", 80.0), Wait(320.0), Ask(m.text("shopAsk2")), m.send(1, "phone", 2.0)], "shopEnd")?;
+        let s0 = now - 27.0 * 60.0;
+        m.session(1, "shop", s0, "shopAsk", vec![read("README.md"), m.send(1, "explore", 2.0), m.send(1, "prices", 210.0), m.send(1, "pages", 2.0), m.send(1, "photos", 900.0), m.send(1, "review", 2.0), run("codex exec \"Review the checkout\"", d("codex"), 70.0), Wait(230.0), Ask(m.text("shopAsk2")), m.send(1, "phone", 2.0)], "shopEnd")?;
         m.agent(1, "explore", "Explore", HAIKU, s0 + 12.0, vec![page("Glob", "pattern", "pages/**/*.html", 1.0), read("package.json"), read("data/breads.json"), read("pages/index.html"), read("pages/bread.html"), page("Grep", "pattern", "price", 2.0), read("build.js"), look("photos/home.png", false), run("npm run build", d("build"), 18.0)], true)?;
-        m.agent(1, "prices", m.who("finder"), SONNET, s0 + 150.0, vec![page("WebSearch", "query", "bike delivery prices 2 kg city", 5.0), page("WebFetch", "url", "https://citybike.example/prices", 6.0), falls(page("WebFetch", "url", "https://fastvan.example/rates", 4.0), "Request failed with status code 403"),
+        m.agent(1, "prices", m.who("finder"), SONNET, s0 + 14.0, vec![page("WebSearch", "query", "bike delivery prices 2 kg city", 5.0), page("WebFetch", "url", "https://citybike.example/prices", 6.0), falls(page("WebFetch", "url", "https://fastvan.example/rates", 4.0), "Request failed with status code 403"),
             page("WebSearch", "query", "FastVan delivery rates small shop", 5.0), page("WebFetch", "url", "https://parcelo.example/city", 7.0), page("WebFetch", "url", "https://help.fastvan.example/faq", 5.0), write("notes/delivery.md", 8.0)], true)?;
-        m.agent(1, "pages", m.who("builder"), OPUS, s0 + 380.0, vec![read("data/breads.json"), read("pages/bread.html"), write("shop/basket.js", 22.0), write("shop/checkout.js", 34.0), write("shop/checkout.test.js", 18.0),
+        m.agent(1, "pages", m.who("builder"), OPUS, s0 + 236.0, vec![read("data/breads.json"), read("pages/bread.html"), write("shop/basket.js", 22.0), write("shop/checkout.js", 34.0), write("shop/checkout.test.js", 18.0),
             falls(run("npm test", d("tests"), 25.0), "Exit code 1\n2 failing\n  1) adds the delivery price\n  2) refuses an empty basket"), read("shop/basket.js"), edit("shop/basket.js", 9.0),
             falls(run("npm test", d("tests"), 26.0), "Exit code 1\n1 failing\n  1) refuses an empty basket"), edit("shop/checkout.js", 11.0), run("npm test", d("tests"), 24.0), run("npm run build", d("build"), 19.0),
             look("photos/shop.png", false), edit("shop/style.css", 7.0), look("photos/shop-2.png", false), run("git commit -am \"Basket and checkout\"", "", 2.0)], true)?;
-        m.agent(1, "photos", m.who("photos"), HAIKU, s0 + 1500.0, vec![page("Glob", "pattern", "photos/*.jpg", 1.0), falls(file("Read", "photos/rye.jpg", 1.0), "File does not exist."), run("ls photos", "", 1.0), run("node shrink.js photos", d("shrink"), 40.0), Fail(m.text("api"))], true)?;
-        m.agent(1, "review", m.who("check"), HAIKU, s0 + 1620.0, vec![read("shop/basket.js"), read("shop/checkout.js"), run("node check-links.js", d("links"), 19.0), falls(run("npm test", d("tests"), 24.0), "Exit code 1\n1 failing\n  1) shows the allergens before paying"), edit("shop/checkout.js", 8.0)], true)?;
+        m.agent(1, "photos", m.who("photos"), HAIKU, s0 + 241.0, vec![page("Glob", "pattern", "photos/*.jpg", 1.0), falls(file("Read", "photos/rye.jpg", 1.0), "File does not exist."), run("ls photos", "", 1.0), run("node shrink.js photos", d("shrink"), 40.0), Fail(m.text("api"))], true)?;
+        m.agent(1, "review", m.who("check"), HAIKU, s0 + 1140.0, vec![read("shop/basket.js"), read("shop/checkout.js"), run("node check-links.js", d("links"), 19.0), falls(run("npm test", d("tests"), 24.0), "Exit code 1\n1 failing\n  1) shows the allergens before paying"), edit("shop/checkout.js", 8.0)], true)?;
+        m.codex(90, "codex", s0 + 1150.0, home)?;
         let mut live = m.agent(1, "phone", m.who("phone"), OPUS, now - 150.0, vec![read("shop/checkout.js"), run("npm run dev", d("serve"), 14.0), look("photos/phone-1.png", true), read("shop/style.css"), edit("shop/style.css", 9.0),
             falls(run("node order.js", d("order"), 21.0), "Exit code 1\nError: the pay button is outside the screen"), edit("shop/checkout.js", 8.0), look("photos/phone-2.png", true), edit("shop/style.css", 6.0)], false)?;
 

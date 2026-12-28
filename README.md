@@ -12,7 +12,7 @@ A window for your Claude Code and Codex agents:<br>what they did, what needs you
 
 [Start](#start) · [What it tells you](#what-it-tells-you) · [Your data](#your-data-stays-yours) · [Good to know](#good-to-know)
 
-<img src="docs/demo.gif" alt="A job says it is done but its last tests failed: one click shows the moment, the job is replayed step by step, and a message for Claude is copied" width="900">
+<img src="docs/film.webp" alt="A short film: you ask for one thing, the panel builds itself from your agents, every job goes out and comes back, and the one that said done with failing tests is found" width="900">
 
 </div>
 
@@ -58,6 +58,15 @@ Every stumble is marked on the timeline, with what it means and what you can do.
   <img src="docs/moment-light.png" alt="A job open at the step where the tests failed, with the reason in plain words">
 </picture>
 
+### The journey of every request
+
+What you asked, who Claude sent, who worked at the same time, who came back and who did not. Press **Play the journey** and the camera follows the work.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/journey-dark.png">
+  <img src="docs/journey-light.png" alt="A request going from you to Claude, out to seven agents, and back as an answer">
+</picture>
+
 ### Who does what
 
 Your whole team at a glance: who finds out, who makes, who checks, who is working now and who did not finish.
@@ -90,7 +99,8 @@ By day, project, agent and model, and how much goes on rereading the same conver
 | | |
 |:--|:--|
 | 🔎 **Is it really done?** | Failing tests at the end, programs changed and never checked, jobs cut short, gone silent or hitting the same wall. |
-| ☀️ **What happened today?** | What was done, what needs you and what it cost, ready to copy as a short summary. |
+| ☀️ **What happened today?** | What was done, what needs you and what it cost, next to a usual day. Ready to copy as a short summary. |
+| 📉 **Who is getting worse?** | Agents that stumble at least twice as much as in the month before. |
 | ⚖️ **Which agents deliver?** | All of them side by side: finished jobs, stumbles, time and cost. |
 | 👉 **“Show me”** | Ask Claude *“Why did the last agent fail? Show me.”* It moves the window to the exact step, with a note beside it. |
 

@@ -1,5 +1,5 @@
 // The first page: in five seconds, what was done, what needs a look and what it cost.
-import { dayKey, faceOf, h, icon, many, nameOf, pill, span, titleOf, trail, typeOf, usd } from './ui.js'
+import { dayKey, faceOf, h, icon, many, nameOf, num, pill, span, titleOf, trail, typeOf, usd } from './ui.js'
 import { bad, data, inScope, isLive, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
@@ -34,6 +34,26 @@ function copier(label, done, text) {
   return b
 }
 
+const num1 = (n) => num(Math.round(n * 10) / 10), DAY = 86400
+/** What happened in some days, among the jobs in sight: `jobs` began there. */
+function sums(money, from, to) {
+  const rows = sorted().filter((r) => r.steps > 1 && r.start >= from && r.start < to), a = dayKey(from), b = dayKey(to - 1), days = new Set(rows.map((r) => dayKey(r.start)))
+  return { days: days.size, jobs: rows.length, falls: sorted().reduce((n, r) => n + r.fails.filter((f) => f.t >= from && f.t < to).length, 0), usd: money.reduce((n, x) => { const r = data.rows.get(x[1]); return r && inScope(r) && x[0] >= a && x[0] <= b ? n + x[2] : n }, 0) }
+}
+/** A usual day: the average of the days with work in the two weeks before. Fewer than three days say nothing. */
+function usualDay(money, from) { const s = sums(money, from - 14 * DAY, from); return s.days < 3 ? null : { jobs: s.jobs / s.days, falls: s.falls / s.days, usd: s.usd / s.days } }
+function before7(money, from) { const s = sums(money, from - 7 * DAY, from); return s.jobs ? s : null }
+/** Agents that stumble at least twice as much as in the month before. With few jobs to compare, it says nothing. */
+export function worse(agents, [from, to]) {
+  const by = new Map()
+  for (const r of agents) { if (isLive(r) || r.start >= to || r.start < from - 30 * DAY) continue; if (!by.has(r.type)) by.set(r.type, [[], []]); by.get(r.type)[r.start >= from ? 0 : 1].push(r) }
+  const each = (l) => l.reduce((n, r) => n + r.fails.length, 0) / l.length
+  return [...by].filter(([, [a, b]]) => a.length >= 3 && b.length >= 5 && each(a) >= 1 && each(a) >= 2 * each(b)).map(([type, [a, b]]) => {
+    const c = {}; for (const r of a) for (const f of r.fails) c[f.why] = (c[f.why] || 0) + 1
+    return { type, now: each(a), then: each(b), why: Object.entries(c).sort((x, y) => y[1] - x[1])[0][0] }
+  }).sort((x, y) => y.now / (y.then || 0.1) - x.now / (x.then || 0.1))
+}
+
 export async function today(root, go) {
   const mode = data.mode, money = await spend().catch(() => [])
   if (mode !== data.mode || !/^(#\/today.*|)$/.test(location.hash)) return
@@ -45,6 +65,7 @@ export async function today(root, go) {
   const talks = rows.filter((r) => r.kind === 'session').length, live = rows.filter(isLive), label = t({ day: 'toDay', yes: 'toYes', week: 'toWeek' }[at])
   const title = !rows.length ? t('toNone') : look.length ? many('toLook', look.length) : live.length ? t(live.some((r) => r.kind === 'agent' || r.by === 'codex') ? 'toLive' : 'toLiveC') : t('toOk')
   const lead = rows.length ? t('toLine', { when: label, jobs: [talks && many('toTalks', talks), agents.length && many('toAgents', agents.length)].filter(Boolean).join(` ${t('and')} `), stumbles: many('stumbles', falls), usd: usd(cost) }) : t('toNoneP')
+  const usual = at === 'week' ? before7(money, range[0]) : usualDay(money, range[0]), change = usual && t(at === 'week' ? 'toWeekB' : 'toUsual', { jobs: many('jobz', Math.round(usual.jobs)), stumbles: many('stumbles', Math.round(usual.falls)), usd: usd(usual.usd) }), tired = worse(sorted().filter((r) => r.kind === 'agent'), range)
   const reason = (w) => { const [a, b] = t('toWhy')[w.why]; return [fill(a, { n: w.times }), b] }
 
   // a job is a conversation with the agents it sent; an agent whose conversation is not here stands by itself
@@ -63,9 +84,10 @@ export async function today(root, go) {
   const rest = (n) => n > 0 && h('a', { class: 'more', href: '#/jobs' }, t('toMore', { n }))
 
   root.replaceChildren(h('div', { class: 'page' },
-    h('header', { class: 'top verdict' }, h('h1', { class: look.length ? 'look' : '' }, title), h('p', { class: 'lead' }, lead),
+    h('header', { class: 'top verdict' }, h('h1', { class: look.length ? 'look' : '' }, title), h('p', { class: 'lead' }, lead), rows.length > 0 && change && h('p', { class: 'fine' }, change),
       h('div', { class: 'acts' }, h('div', { class: 'seg', role: 'group' }, [['day', 'toDay'], ['yes', 'toYes'], ['week', 'toWeek']].map(([v, k]) => h('button', { 'aria-pressed': String(v === at), onclick: () => { when = v; today(root, go) } }, t(k)))), rows.length > 0 && copier(t('toCopy'), t('copied'), summary))),
     live.length > 0 && h('section', {}, h('h2', {}, t('workingNow')), h('div', { class: 'now-list' }, live.slice(0, 6).map(busy))),
     look.length > 0 && h('section', {}, h('h2', {}, t('toLook')), h('div', { class: 'alarms' }, look.slice(0, 6).map(alarm)), rest(look.length - 6)),
+    tired.length > 0 && h('section', {}, h('h2', {}, t('toWorse')), h('div', { class: 'now-list' }, tired.slice(0, 3).map((x) => h('a', { class: 'busy', href: '#/compare' }, icon('stumbles', 'k-bad'), h('b', {}, nameOf(x.type)), h('span', {}, t('toWorseP', { a: num1(x.now), b: num1(x.then) })), h('small', {}, t('causes')[x.why][0]))))),
     heads.length > 0 && h('section', {}, h('h2', {}, t('toDone')), h('div', { class: 'work-list' }, heads.slice(0, 8).map(work)), rest(heads.length - 8))))
 }

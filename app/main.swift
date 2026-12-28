@@ -56,6 +56,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     switch kind {
     case "theme": window.appearance = NSAppearance(named: text == "light" ? .aqua : .darkAqua)
     case "front": window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    case "ask":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in
+        if !ok { DispatchQueue.main.async { self.fail(text) } }
+      }
     case "alert":
       if NSApp.isActive { return }
       NSApp.requestUserAttention(.informationalRequest)

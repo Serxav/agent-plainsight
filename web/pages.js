@@ -62,13 +62,13 @@ export function connect(root) {
 }
 
 // ---------- Claude directing: its own work on the left, the agents it sent on the right
-let chosen = null
-export async function boss(root, go, again) {
+export const talk = { key: null }
+export async function boss(root, go, again, extra) {
   const list = sorted().filter((r) => r.kind === 'session' && r.by !== 'codex' && r.steps > 1).slice(0, 200)
   if (!list.length) return root.replaceChildren(h('p', { class: 'wait' }, t('noBoss')))
-  if (!list.some((r) => r.key === chosen)) chosen = (list.find(isLive) || list.find((r) => r.counts[4]) || list[0]).key
-  const key = chosen, r = data.rows.get(key); if (again && root.dataset.boss === `${key}/${r.steps}/${r.state}`) return
-  const run = await get(`run/${key}`).catch(() => null); if (!run || key !== chosen || !location.hash.startsWith('#/boss')) return
+  if (!list.some((r) => r.key === talk.key)) talk.key = (list.find(isLive) || list.find((r) => r.counts[4]) || list[0]).key
+  const key = talk.key, r = data.rows.get(key); if (again && root.dataset.boss === `${key}/${r.steps}/${r.state}`) return
+  const run = await get(`run/${key}`).catch(() => null); if (!run || key !== talk.key || !location.hash.startsWith('#/boss')) return
   root.dataset.boss = `${key}/${r.steps}/${r.state}`
   const kids = sorted().filter((x) => x.kind === 'agent' && (x.session === key || (!x.session && x.project === r.project && x.start >= r.start && x.start <= r.end))), used = new Set(), blocks = []
   let now = null
@@ -81,7 +81,7 @@ export async function boss(root, go, again) {
   const work = (b) => { const n = b.steps.length, more = h('div', { class: 'did' }); const fill = (all) => more.replaceChildren(...(all ? b.steps : b.steps.slice(0, 3)).map((x) => h('a', { href: `#/job/${key}/${x.n}`, class: x.error ? 'fell' : '' }, icon(x.kind), h('span', {}, phrase(x, lang).split('\n')[0]))), !all && n > 3 ? h('button', { class: 'soft', onclick: () => fill(true) }, t('seeAll', { n: num(n) })) : ''); fill(false); return h('article', { class: 'block' }, h('header', {}, h('b', {}, t(n === 1 ? 'bossW1' : 'bossW', { n: num(n), t: span(b.end - b.steps[0].t) })), h('time', {}, hour(b.steps[0].t))), more) }
   const sent = (k) => h('a', { class: `block sent ${bad(k) ? 'fell' : ''}`, href: `#/flow/${encodeURIComponent(k.type)}/${k.key}` }, h('header', {}, h('span', { class: 'face' }, icon(faceOf(k.type))), h('div', {}, h('b', {}, titleOf(k)), h('small', {}, `${typeOf(k)} · ${span(k.active)} · ${usd(k.usd)}`)), pill(k.state)), trail(k.trail, { width: 420, height: 22 }))
   const show = blocks.slice(-80)
-  root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('bossT')), h('p', { class: 'lead' }, t('bossP')), h('select', { 'aria-label': t('conversation'), onchange: (e) => { chosen = e.target.value; boss(root, go) } }, list.map((x) => h('option', { value: x.key, selected: x.key === key }, `${titleOf(x)} · ${dayName(dayKey(x.updated), true)}`)))),
+  root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('bossT')), h('p', { class: 'lead' }, t('bossP')), extra, h('select', { 'aria-label': t('conversation'), onchange: (e) => { talk.key = e.target.value; boss(root, go, false, extra) } }, list.map((x) => h('option', { value: x.key, selected: x.key === key }, `${titleOf(x)} · ${dayName(dayKey(x.updated), true)}`)))),
     h('div', { class: 'relay' }, h('div', { class: 'who' }, h('span', { class: 'face white' }, icon('boss')), h('b', {}, 'Claude'), pill(r.state)), h('div', { class: 'who' }, h('span', { class: 'face' }, icon('team')), h('b', {}, t('kindAgent')), h('small', {}, used.size ? many('jobz', used.size) : t('noneSent'))),
       show.map((b) => (b.you ? h('p', { class: 'asked' }, t('youAsk'), ' ', h('b', {}, b.you.what.split('\n')[0].slice(0, 160)), ' · ', hour(b.you.t)) : [work(b), h('div', { class: 'sents' }, b.kids.map(sent))])))))
   if (isLive(r)) root.scrollTop = root.scrollHeight

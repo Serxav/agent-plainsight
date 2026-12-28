@@ -57,7 +57,8 @@
    "serve": "Open the shop in a test browser",
    "order": "Place a pretend order",
    "shrink": "Make 12 photos lighter",
-   "links": "Check every link"
+   "links": "Check every link",
+   "codex": "Ask Codex for a second opinion"
   },
   "team": {
    "finder": [
@@ -97,7 +98,12 @@
    ]
   },
   "notes": "You work for Miga, a small neighbourhood bakery.\n\n- Use simple words.\n- Never change prices without asking.\n- Say what you checked and what you did not.",
-  "api": "API Error: 529 The service is overloaded. Try again later."
+  "api": "API Error: 529 The service is overloaded. Try again later.",
+  "codex": [
+   "A second opinion on the checkout",
+   "Look at the checkout with fresh eyes and say what could go wrong.",
+   "The checkout is sound. One thing is missing: a limit, so nobody orders 500 loaves by mistake."
+  ]
  },
  "es": {
   "shop": "Abrir la tienda por internet",
@@ -157,7 +163,8 @@
    "serve": "Abrir la tienda en un navegador de prueba",
    "order": "Hacer un pedido de mentira",
    "shrink": "Aligerar 12 fotos",
-   "links": "Comprobar todos los enlaces"
+   "links": "Comprobar todos los enlaces",
+   "codex": "Pedir una segunda opinión a Codex"
   },
   "team": {
    "finder": [
@@ -197,6 +204,11 @@
    ]
   },
   "notes": "Trabajas para Miga, una pequeña panadería de barrio.\n\n- Usa palabras sencillas.\n- Nunca cambies precios sin preguntar.\n- Di qué comprobaste y qué no.",
-  "api": "API Error: 529 El servicio está saturado. Prueba más tarde."
+  "api": "API Error: 529 El servicio está saturado. Prueba más tarde.",
+  "codex": [
+   "Una segunda opinión del pago",
+   "Mira el pago con ojos nuevos y di qué puede fallar.",
+   "El pago está bien hecho. Falta un límite, para que nadie pida 500 panes sin querer."
+  ]
  }
 }

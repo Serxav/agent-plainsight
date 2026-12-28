@@ -22,7 +22,7 @@ macro_rules! page {
 }
 /// The whole window travels inside the program.
 const WEB: &[(&str, &str, &[u8])] = page! {
-    "index.html" "text/html; charset=utf-8", "style.css" "text/css; charset=utf-8", "icon.svg" "image/svg+xml", "app.js" JS, "canvas.js" JS, "flow.js" JS, "intro.js" JS, "jobs.js" JS,
+    "index.html" "text/html; charset=utf-8", "style.css" "text/css; charset=utf-8", "icon.svg" "image/svg+xml", "app.js" JS, "canvas.js" JS, "flow.js" JS, "intro.js" JS, "jobs.js" JS, "journey.js" JS,
     "net.js" JS, "pages.js" JS, "player.js" JS, "text.js" JS, "today.js" JS, "ui.js" JS, "words.js" JS,
 };
 
@@ -191,7 +191,7 @@ impl Window {
             return s.clone();
         }
         let Ok(s) = Sample::new(es) else { return self.mine.clone() };
-        let store = Store::start(s.home.clone(), None, Duration::from_secs(1));
+        let store = Store::start(s.home.clone(), Some(s.home.join("codex")), Duration::from_secs(1));
         all.insert(es, (s, store.clone()));
         store
     }
