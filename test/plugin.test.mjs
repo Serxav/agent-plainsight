@@ -10,7 +10,7 @@ import { once } from 'node:events'
 import { after, test } from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..'), win = process.platform === 'win32', tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-plugin-')))
-after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }))   // Windows lets go of files a moment after a program ends
 const claude = spawnSync('claude', ['--version'], { shell: win }).status === 0
 
 const codex = spawnSync('codex', ['--version'], { shell: win }).status === 0
