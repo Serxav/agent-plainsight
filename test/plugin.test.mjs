@@ -10,7 +10,9 @@ import { once } from 'node:events'
 import { after, test } from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..'), win = process.platform === 'win32', tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-plugin-')))
-after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }))   // Windows lets go of files a moment after a program ends
+after(async () => {   // Windows lets go of files a moment after a program ends
+  for (let i = 0; ; i++) try { return fs.rmSync(tmp, { recursive: true, force: true }) } catch (e) { if (i === 40) throw e; await new Promise((ok) => setTimeout(ok, 250)) }
+})
 const claude = spawnSync('claude', ['--version'], { shell: win }).status === 0
 
 const codex = spawnSync('codex', ['--version'], { shell: win }).status === 0
@@ -56,7 +58,7 @@ test('Codex installs the plugin and starts it', { skip: !codex && 'Codex is not 
   for (const d of ['.claude-plugin', '.codex-plugin', 'bin', 'skills']) fs.cpSync(path.join(root, d), path.join(copy, d), { recursive: true })
   const exe = win ? 'agent-plainsight.exe' : 'agent-plainsight', built = path.join(copy, 'engine/target/release'); fs.mkdirSync(built, { recursive: true }); fs.copyFileSync(path.join(root, 'engine/target/release', exe), path.join(built, exe))
   for (const a of [['marketplace', 'add', q(copy)], ['add', 'agent-plainsight@plainsight']]) { const r = spawnSync('codex', ['plugin', ...a], { env, shell: win, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr) }
-  const p = spawn('codex', ['app-server'], { env, shell: win, stdio: ['pipe', 'pipe', 'ignore'] }), wait = new Map(); t.after(async () => { const gone = once(p, 'exit'); p.stdin.end(); await gone })
+  const p = spawn('codex', ['app-server'], { env, shell: win, stdio: ['pipe', 'pipe', 'ignore'] }), wait = new Map(); t.after(async () => { const gone = once(p, 'close'); p.stdin.end(); await gone })
   let rest = ''; p.stdout.on('data', (d) => { const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) if (x.startsWith('{')) { const m = JSON.parse(x); wait.get(m.id)?.(m) } })
   const ask = (id, method, params) => new Promise((ok) => { wait.set(id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') })
   await ask(1, 'initialize', { clientInfo: { name: 'test', version: '1' } }); p.stdin.write('{"jsonrpc":"2.0","method":"initialized"}\n')
