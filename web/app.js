@@ -24,7 +24,7 @@ function mode(m) { if (data.mode === m) return; player.close(); flow.leave(); sh
 function side() {
   const { page, type } = route(), sample = data.mode !== 'mine', people = data.ready ? flow.team() : [], projects = [...new Set([...data.rows.values()].map((r) => r.project))].sort((a, b) => a.localeCompare(b)), box = $('side'), keep = box.querySelector('.team')?.scrollTop || 0
   const line = (href, face, name, on, live, cls = '') => h('a', { href, class: cls, 'aria-current': on ? 'page' : null }, h('span', { class: 'face' }, icon(face)), h('span', { class: 'nm' }, name), live && h('i', { class: 'pulse' }))
-  const live = [...data.rows.values()].filter((r) => isLive(r) && r.kind === 'agent').length, today = dayKey(Date.now() / 1000), n = [...data.rows.values()].filter((r) => r.kind === 'agent' && dayKey(r.start) === today).length
+  const live = [...data.rows.values()].filter(isLive).length, today = dayKey(Date.now() / 1000), n = [...data.rows.values()].filter((r) => r.kind === 'agent' && dayKey(r.start) === today).length
   box.replaceChildren(h('a', { class: 'brand', href: '#/today' }, h('img', { src: 'icon.svg', alt: '' }), t('name')),
     projects.length < 2 ? '' : h('select', { 'aria-label': t('which'), onchange: (e) => { data.scope = e.target.value; setPref('project', data.scope || null); player.close(); shown = ''; if (type) location.hash = '#/flow'; side(); draw() } }, h('option', { value: '' }, t('allProjects')), projects.map((p) => h('option', { value: p, selected: p === data.scope }, p))),
     h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/today', 'today', t('today'), page === 'today'), line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
@@ -41,6 +41,7 @@ function tabs() {
     h('button', { class: 'round', title: t('theme'), 'aria-label': t('theme'), onclick: () => { theme((document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark'); player.redraw() } }, icon('theme')),
     h('button', { class: 'round', title: t('intro'), 'aria-label': t('intro'), onclick: () => intro(go) }, icon('intro')),
     h('button', { class: 'round word', lang: other, 'aria-label': other === 'en' ? 'English' : 'Español', onclick: () => speak(other) }, other.toUpperCase()))
+  $('tabs').querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
 }
 export function speak(l) { setLang(l); setPref('lang', l); player.close(); flow.leave(); shown = ''; $('main').replaceChildren(); if (data.mode !== 'mine') { mode(l); location.hash = '#/today' } side(); tabs(); draw() }
 const theme = (v) => { setPref('theme', v); document.documentElement.dataset.theme = v; native?.postMessage({ kind: 'theme', text: v }) }

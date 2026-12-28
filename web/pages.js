@@ -83,7 +83,7 @@ export async function boss(root, go, again) {
   const show = blocks.slice(-80)
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('bossT')), h('p', { class: 'lead' }, t('bossP')), h('select', { 'aria-label': t('conversation'), onchange: (e) => { chosen = e.target.value; boss(root, go) } }, list.map((x) => h('option', { value: x.key, selected: x.key === key }, `${titleOf(x)} · ${dayName(dayKey(x.updated), true)}`)))),
     h('div', { class: 'relay' }, h('div', { class: 'who' }, h('span', { class: 'face white' }, icon('boss')), h('b', {}, 'Claude'), pill(r.state)), h('div', { class: 'who' }, h('span', { class: 'face' }, icon('team')), h('b', {}, t('kindAgent')), h('small', {}, used.size ? many('jobz', used.size) : t('noneSent'))),
-      show.map((b) => (b.you ? h('p', { class: 'asked' }, t('youAsk'), ' · ', hour(b.you.t)) : [work(b), h('div', { class: 'sents' }, b.kids.map(sent))])))))
+      show.map((b) => (b.you ? h('p', { class: 'asked' }, t('youAsk'), ' ', h('b', {}, b.you.what.split('\n')[0].slice(0, 160)), ' · ', hour(b.you.t)) : [work(b), h('div', { class: 'sents' }, b.kids.map(sent))])))))
   if (isLive(r)) root.scrollTop = root.scrollHeight
 }
 
@@ -96,7 +96,7 @@ export function compare(root, go) {
   const sure = list.filter((x) => x.n >= 3), top = (f) => [...sure].sort((a, b) => f(b) - f(a))[0], says = [], all = list.reduce((a, x) => a + x.total, 0)
   const f = top((x) => x.falls); if (f?.falls >= 0.5) { const c = {}; for (const r of f.rows) for (const y of r.fails) c[y.why] = (c[y.why] || 0) + 1; says.push([f, t('cmFall', { a: nameOf(f.m.type), n: num(Math.round(f.falls * 10) / 10), why: t('causes')[Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]][0].toLowerCase() })]) }
   const c = top((x) => x.cut / x.n); if (c?.cut) says.push([c, t('cmCut', { a: nameOf(c.m.type), n: num(c.cut), m: num(c.over) })])
-  const m = top((x) => x.total); if (m && list.length > 1) says.push([m, t('cmCost', { a: nameOf(m.m.type), n: Math.round(m.total / all * 100) })])
+  const m = [...list].sort((a, b) => b.total - a.total)[0]; if (m && list.length > 2 && m.total / all >= 0.25) says.push([m, t('cmCost', { a: nameOf(m.m.type), n: Math.round(m.total / all * 100) })])
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('cmT')), h('p', { class: 'lead' }, t('cmP')), periods(cmDays, (v) => { cmDays = v; compare(root, go) })),
     says.length ? h('div', { class: 'says' }, says.map(([x, text]) => h('a', { href: `#/flow/${encodeURIComponent(x.m.type)}` }, h('span', { class: 'face' }, icon(faceOf(x.m.type))), h('p', {}, text)))) : h('p', { class: 'dim' }, t('cmNone')),
     list.length > 0 && h('table', { class: 'yard' }, h('thead', {}, h('tr', {}, h('th', {}, t('agent')), cols.map(([k], i) => h('th', { 'aria-sort': by === i ? (order > 0 ? 'descending' : 'ascending') : null }, h('button', { onclick: () => { order = by === i ? -order : i + 1; compare(root, go) } }, t(k), by === i ? (order > 0 ? ' ↓' : ' ↑') : ''))))),

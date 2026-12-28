@@ -4,7 +4,7 @@ import { $, MODELS, dayKey, dayName, dialog, faceOf, h, hint, icon, laneOf, many
 import { bad, data, inScope, isLive, post, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
-import { across, canvas, down, road } from './canvas.js'
+import { across, best, canvas, down, road } from './canvas.js'
 import * as player from './player.js'
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)')
@@ -12,7 +12,7 @@ export const TRADES = ['find', 'make', 'check']
 const TOOLS = ['read', 'look', 'web', 'run', 'write', 'team'], KNOWS = ['model', 'notes', 'guides', 'memory'], WATCH = ['permission', 'rules', 'tests', 'clock', 'money']
 const COLOR = { read: 'read', look: 'read', web: 'web', run: 'run', write: 'write', team: 'agent' }
 const pieceOf = (x) => (x.kind === 'agent' ? 'team' : TOOLS.includes(x.kind) ? x.kind : null)
-let cv = null, picked = null, raf = 0, me = null, spot = null
+let cv = null, picked = null, raf = 0, me = null, spot = null, form = ''
 
 /** Everybody: the agents that have worked and the ones somebody wrote, each with its jobs. */
 export function team() {
@@ -34,49 +34,61 @@ function tradeOf({ type, def, rows }) {
 export const aboutOf = (m) => m.def?.about?.split(/(?<=[.!?])\s/)[0].slice(0, 150) || t(`n_${m.trade}`)
 
 export function leave() { cancelAnimationFrame(raf); cv?.end(); cv = null; picked = null; me = null; spot = null }
-function board(root, head) {
+function board(root, head, resized) {
   cv?.end(); picked = null
   root.replaceChildren(h('header', { class: 'fhead' }, head), h('div', { id: 'board', class: 'board' }), h('p', { id: 'now', class: 'now' }))
-  cv = canvas($('board'))
+  cv = canvas($('board'), resized)
 }
 const head = (face, title, sub, ...rest) => [h('span', { class: 'face big' }, icon(face)), h('div', { class: 'ft' }, h('h1', {}, title), h('p', { id: 'f-sub' }, sub)), rest]
 const badge = (st) => h('i', { class: `badge b-${st}` }, icon(st === 'ok' ? 'done' : st === 'work' ? 'open' : 'error'))
 
 // ---------- the whole team
-const W = 214, H = 64, GX = 26, GY = 22, COLS = 4
+const W = 214, H = 72, GX = 22, GY = 20
+/** The ways to place the team: so many agents side by side, with Claude on the left or, in a narrow window, above. */
+function ways(people) {
+  const groups = TRADES.map((g) => people.filter((m) => m.trade === g).length).filter(Boolean), most = Math.max(2, ...groups)
+  return [4, 3, 5, 6, 2, 1].filter((c) => c <= Math.max(4, most)).flatMap((cols) => [false, true].map((above) => {
+    const width = cols * W + (cols - 1) * GX + 32, per = cols > 3 ? 8 : cols > 1 ? 4 : 2
+    return [`${cols}/${above ? 'above' : 'left'}`, width + (above ? 34 : 262), (above ? H + 26 : 0) + groups.reduce((a, n) => a + tall(n, cols) + 18, 0) + 48 + 8 / per * 118]
+  }))
+}
+const tall = (n, cols) => { const lines = Math.ceil(n / cols); return 44 + lines * H + (lines - 1) * GY + 16 }
 export function drawTeam(root) {
+  const people = team(), rows = sorted(), jobs = rows.filter((r) => r.kind === 'agent'), live = rows.filter(isLive).length, kept = !me && cv?.held(), was = form
   leave(); player.close()
-  const people = team(), rows = sorted(), jobs = rows.filter((r) => r.kind === 'agent'), live = jobs.filter(isLive).length
-  board(root, head('team', t('wholeTeam'), t('teamLine', { jobs: many('jobs', jobs.length), now: live ? t('busyN', { n: live }) : t('nobody') })))
+  const choose = () => `${data.mode}/${data.scope}/${best(cv.size(), ways(people))}`
+  board(root, head('team', t('wholeTeam'), t('teamLine', { jobs: many('jobs', jobs.length), now: live ? t('busyN', { n: live }) : t('nobody') })), () => { if (!cv || choose() === form) return false; drawTeam(root); return true })
   $('now').hidden = true
-  const x0 = 270, width = COLS * W + (COLS - 1) * GX + 32; let y = 0
-  const boss = rows.find((r) => r.kind === 'session' && r.by !== 'codex'), busy = rows.some((r) => r.kind === 'session' && r.by !== 'codex' && isLive(r))
-  cv.put('boss', h('a', { class: `node ${busy ? 'work' : ''}`, href: '#/boss' }, h('span', { class: 'face white' }, icon('boss')), h('div', {}, h('b', {}, 'Claude'), h('small', {}, busy ? t('working') : boss ? t('idle') : ''))), 0, 40, 190, H)
+  form = choose()
+  const [cols, side] = form.split('/').slice(-2), above = side === 'above', x0 = above ? 34 : 262, width = cols * W + (cols - 1) * GX + 32; let y = above ? H + 26 : 0
+  const boss = rows.find((r) => r.kind === 'session' && r.by !== 'codex'), busy = rows.some((r) => r.kind === 'session' && r.by !== 'codex' && isLive(r)), by = above ? 0 : 40
+  cv.put('boss', h('a', { class: `node ${busy ? 'work' : ''}`, href: '#/boss' }, h('span', { class: 'face white' }, icon('boss')), h('div', {}, h('b', {}, 'Claude'), h('small', {}, busy ? t('working') : boss ? t('idle') : ''))), 0, by, 190, H)
   const into = []
-  if (!people.length) { cv.put('none', h('div', { class: 'nobody' }, h('b', {}, t('noTeamT')), h('p', {}, t('noTeam'))), x0, 10, 460, 130); into.push(72); y = 170 }
+  if (!people.length) { cv.put('none', h('div', { class: 'nobody' }, h('b', {}, t('noTeamT')), h('p', {}, t('noTeam'))), x0, y + 10, Math.min(460, width), 130); into.push(y + 76); y += 170 }
   for (const g of TRADES) {
     const list = people.filter((m) => m.trade === g); if (!list.length) continue
-    const lines = Math.ceil(list.length / COLS), high = 46 + lines * H + (lines - 1) * GY + 20
+    const high = tall(list.length, cols)
     cv.zone(`z-${g}`, x0, y, width, high, t(`g_${g}`), t(`n_${g}`))
-    list.forEach((m, i) => cv.put(m.type, member(m), x0 + 16 + (i % COLS) * (W + GX), y + 44 + Math.floor(i / COLS) * (H + GY), W, H))
-    into.push(y + 44 + H / 2); y += high + 20
+    list.forEach((m, i) => cv.put(m.type, member(m), x0 + 16 + (i % cols) * (W + GX), y + 42 + Math.floor(i / cols) * (H + GY), W, H))
+    into.push(y + 42 + H / 2); y += high + 18
   }
   // the pieces every job goes through, with what really happened
   const falls = {}, uses = [0, 0, 0, 0, 0]; let money = 0
   for (const r of rows) { r.counts.forEach((n, i) => { uses[i] += n }); money += r.usd; for (const f of r.fails) falls[f.why] = (falls[f.why] || 0) + 1 }
   const stopsN = (n) => (n ? many('stopz', n) : t('noStop'))
   const gate = [['order', many('jobz', rows.length)], ['notes', String(data.team.filter((d) => people.some((m) => m.def === d)).length)], ['run', many('timez', uses.reduce((a, b) => a + b, 0))], ['permission', stopsN(falls.permission)], ['rules', stopsN(falls.hook)], ['tests', falls.tests ? many('stumbles', falls.tests) : t('stumbles0')], ['report', many('jobz', rows.filter((r) => r.state === 'done' || r.state === 'open').length)], ['money', usd(money)]]
-  cv.zone('z-gate', x0, y, width, 166, t('gate'), t('gateN'))
-  const step = (width - 32) / gate.length
+  const per = cols > 3 ? 8 : cols > 1 ? 4 : 2, step = (width - 32) / per
+  cv.zone('z-gate', x0, y, width, 48 + gate.length / per * 118, t('gate'), t('gateN'))
   gate.forEach(([id, small], i) => {
-    const gx = x0 + 16 + i * step + (step - 58) / 2, warn = (id === 'permission' && falls.permission) || (id === 'rules' && falls.hook) || (id === 'tests' && falls.tests)
-    cv.put(id, piece(id, `sq ${warn ? 'warn' : 'ok'}`, small, () => card(id, null)), gx, y + 46, 58, 58, 50)
-    if (i) cv.line(`g${i}`, across(gx - step + 60, y + 75, gx - 3, y + 75), 'to')
+    const gx = x0 + 16 + (i % per) * step + (step - 58) / 2, gy = y + 46 + Math.floor(i / per) * 118, warn = (id === 'permission' && falls.permission) || (id === 'rules' && falls.hook) || (id === 'tests' && falls.tests)
+    cv.put(id, piece(id, `sq ${warn ? 'warn' : 'ok'}`, small, () => card(id, null)), gx, gy, 58, 58, 50)
+    if (i % per) cv.line(`g${i}`, across(gx - step + 60, gy + 29, gx - 3, gy + 29), 'to')
   })
-  into.push(y + 78)
-  into.forEach((ty, i) => cv.line(`b${i}`, i === 0 && Math.abs(ty - 72) < 8 ? `M192 72H${x0 - 3}` : road([[95, 40 + H], [95, ty], [x0 - 3, ty]]), 'to'))
-  if (into.length > 1) cv.put('sends', h('span', { class: 'tag' }, t('sends')), 30, 150, 130, 22)
-  cv.fit()
+  into.push(y + 75)
+  const spine = above ? 14 : 95, mid = by + H / 2
+  into.forEach((ty, i) => cv.line(`b${i}`, !above && i === 0 && Math.abs(ty - mid) < 8 ? `M192 ${mid}H${x0 - 3}` : road([[spine, by + H], [spine, ty], [x0 - 3, ty]], above ? 8 : 14), 'to'))
+  if (into.length > 1) cv.put('sends', h('span', { class: 'tag' }, t('sends')), above ? 200 : 30, above ? H / 2 - 11 : 146, 130, 22)
+  if (kept && form === was) cv.hold(kept); else cv.fit()
 }
 function member(m) {
   const last = m.rows[0], live = m.rows.some(isLive), st = live ? 'work' : !last ? 'never' : bad(last) ? 'bad' : 'ok'
@@ -87,7 +99,9 @@ function member(m) {
 const piece = (id, cls, small, onclick) => h('button', { class: `piece ${cls}`, onclick }, icon(id === 'team' ? 'agent' : id), h('i', { class: 'badge' }), h('span', { class: 'under' }, h('b', {}, t('parts')[id][0]), h('small', {}, small)))
 
 // ---------- one agent
-const MID = 150, S = 84, DOT = 66, AX = 212, AW = 306, AH = 112, GAP = 95, LOW = 306
+const MID = 150, S = 84, DOT = 66, AW = 306, AH = 112, LOW = 306, ROW = 122
+// how the pieces are placed: in one line, in two, or one group under another. `per` is how many pieces go side by side: knows, works with, watches
+const FORMS = { wide: { w: 1513, h: 526, gap: 95, per: [4, 6, 5] }, mid: { w: 978, h: 648, gap: 111, per: [2, 3, 3] }, tall: { w: 456, h: 1350, per: [4, 3, 3] } }
 export async function drawAgent(root, type, key, n) {
   const m = team().find((x) => x.type === type); if (!m) return drawTeam(root)
   const same = me?.type === type && cv; me = m
@@ -96,7 +110,7 @@ export async function drawAgent(root, type, key, n) {
     leave(); me = m
     board(root, head(faceOf(type), nameOf(type), aboutOf(m), m.rows.length > 0 && h('div', { class: 'ftools' },
       h('select', { id: 'f-run', 'aria-label': t('which1'), onchange: (e) => { location.hash = `#/flow/${encodeURIComponent(type)}/${e.target.value}` } }, m.rows.slice(0, 200).map((r) => h('option', { value: r.key }, `${titleOf(r)} · ${dayName(dayKey(r.updated), true)}`))),
-      h('a', { id: 'f-full', class: 'button' }, t('fullJob')))))
+      h('a', { id: 'f-full', class: 'button' }, t('fullJob')))), remake)
     system(m)
   }
   if (!key) { player.close(); idle(m); return }
@@ -104,25 +118,51 @@ export async function drawAgent(root, type, key, n) {
   player.watch({ load: (j) => { const p = picked; if (p) card(p, j) }, grow: () => {}, paint })
   await player.open(key, n)
 }
+const choose = () => best(cv.size(), Object.entries(FORMS).map(([name, f]) => [name, f.w, f.h]))
+/** The window changed so much that another way of placing the pieces reads better. The job stays at the same moment. */
+function remake() {
+  if (!cv || !me || choose() === form) return false
+  cancelAnimationFrame(raf); cv.end(); $('board').replaceChildren(); picked = spot = null; cv = canvas($('board'), remake); system(me)
+  const j = player.job(); if (j) paint(j); else idle(me)
+  return true
+}
 function system(m) {
-  const knowW = KNOWS.length * GAP + 20, toolW = TOOLS.length * GAP + 20, watchW = WATCH.length * GAP + 20, all = knowW + toolW + watchW + 28, left = (all - (AX + AW + 460)) / 2
-  const at = (x) => left + x
+  form = choose()
+  const { w, gap, per } = FORMS[form], tall = form === 'tall', left = tall ? 0 : (w - 978) / 2, ax = left + (tall ? 124 : 212)
   const put = (id, x, y, size, cls, fn = () => card(id, player.job())) => cv.put(id, piece(id, cls, '', fn), x, y, size, size, 50)
-  put('order', at(0), MID - S / 2, S, 'sq')
+  put('order', left, MID - S / 2, S, 'sq')
   const a = h('button', { class: 'hub', onclick: () => card('agent', player.job()) }, h('span', { class: `face big t-${m.trade}` }, icon(faceOf(m.type))), h('div', {}, h('b', {}, nameOf(m.type)), h('small', { id: 'hub-s' }), h('span', { class: 'prog' }, h('i', { id: 'hub-bar' }))))
-  cv.put('agent', a, at(AX), MID - AH / 2, AW, AH)
-  put('files', at(AX + AW + 100), MID - S / 2, S, 'sq'); put('report', at(AX + AW + 238), MID - S / 2, S, 'sq'); put('you', at(AX + AW + 376), MID - S / 2, S, 'sq white')
-  cv.line('to-agent', across(at(S), MID, at(AX) - 4, MID), 'to'); cv.line('to-files', across(at(AX + AW), MID, at(AX + AW + 100) - 4, MID), 'to')
-  cv.line('to-report', across(at(AX + AW + 100 + S), MID, at(AX + AW + 238) - 4, MID), 'to'); cv.line('to-you', across(at(AX + AW + 238 + S), MID, at(AX + AW + 376) - 4, MID), 'to')
-  cv.put('bubble', h('div', { class: 'bubble' }), at(AX) - 20, -30, AW + 40, 90)
-  const zone = (cls, x, w, title, ids, from, note) => {
-    cv.zone(cls, x, LOW, w, 190, title, note)
-    ids.forEach((id, i) => { const cx = x + 10 + i * GAP + (GAP - DOT) / 2; put(id, cx, LOW + 46, DOT, `ro ${COLOR[id] ? `k-${COLOR[id]}` : ''}`); cv.line(id, down(at(AX) + AW * from, MID + AH / 2, cx + DOT / 2, LOW + 42), 'thread') })
+  cv.put('agent', a, ax, MID - AH / 2, AW, AH)
+  cv.line('to-agent', across(left + S, MID, ax - 4, MID), 'to')
+  cv.put('bubble', h('div', { class: 'bubble' }), ax - 20, -30, AW + (tall ? 20 : 40), 90)
+  const zone = (cls, x, y, wide, n, title, ids, from, note) => {
+    const each = (wide - 20) / n, high = 46 + Math.ceil(ids.length / n) * ROW + 22
+    cv.zone(cls, x, y, wide, high, title, note)
+    ids.forEach((id, i) => {
+      const cx = x + 10 + (i % n + 0.5) * each, line = Math.floor(i / n), top = y + 46 + line * ROW, x1 = ax + AW * from, y1 = MID + AH / 2
+      put(id, cx - DOT / 2, top, DOT, `ro ${COLOR[id] ? `k-${COLOR[id]}` : ''}`)
+      if (tall && ids !== TOOLS) return
+      // the second line is reached through the space between two pieces, not across their names
+      const lane = cx + each / 2 - 2
+      cv.line(id, line ? `${down(x1, y1, lane, y + 42)}V${top + DOT / 2 - 14}Q${lane} ${top + DOT / 2} ${cx + DOT / 2 + 4} ${top + DOT / 2}` : down(x1, y1, cx, y + 42), 'thread')
+    })
+    return high
   }
-  const tools = m.def?.tools
-  zone('z-find', 0, knowW, t('knows'), KNOWS, 0.2)
-  zone('z-hand', knowW + 14, toolW, t('hands'), TOOLS, 0.5, m.def ? (tools?.length ? t('only', { list: tools.map((x) => x.replace(/^mcp__/, '').replace(/__/g, ' ')).join(', ') }) : t('anyTool')) : '')
-  zone('z-check', knowW + toolW + 28, watchW, t('watches'), WATCH, 0.8)
+  const tools = m.def?.tools, note = m.def ? (tools?.length ? t('only', { list: tools.map((x) => x.replace(/^mcp__/, '').replace(/__/g, ' ')).join(', ') }) : t('anyTool')) : ''
+  let fx = [ax + AW + 100, ax + AW + 238, ax + AW + 376], fy = MID - S / 2
+  if (tall) {
+    let y = LOW - 40
+    y += zone('z-hand', 0, y, 430, per[1], t('hands'), TOOLS, 0.5, note) + 14
+    y += zone('z-find', 0, y, 430, per[0], t('knows'), KNOWS) + 14
+    y += zone('z-check', 0, y, 430, per[2], t('watches'), WATCH) + 44
+    fx = [16, 173, 330]; fy = y
+    cv.line('to-files', road([[ax + AW, MID], [452, MID], [452, y - 22], [fx[0] + S / 2, y - 22], [fx[0] + S / 2, y - 4]]), 'to')
+  } else {
+    const wide = per.map((n) => n * gap + 20), space = (w - wide[0] - wide[1] - wide[2]) / 2
+    zone('z-find', 0, LOW, wide[0], per[0], t('knows'), KNOWS, 0.2); zone('z-hand', wide[0] + space, LOW, wide[1], per[1], t('hands'), TOOLS, 0.5, note); zone('z-check', w - wide[2], LOW, wide[2], per[2], t('watches'), WATCH, 0.8)
+    cv.line('to-files', across(ax + AW, MID, fx[0] - 4, MID), 'to')
+  }
+  ;['files', 'report', 'you'].forEach((id, i) => { put(id, fx[i], fy, S, id === 'you' ? 'sq white' : 'sq'); if (i) cv.line(`to-${id}`, across(fx[i - 1] + S, fy + S / 2, fx[i] - 4, fy + S / 2), 'to') })
   cv.fit()
 }
 const set = (id, small, st) => { const e = cv?.node(id); if (!e) return; const cls = `st-${st || 'none'}`; if (e.dataset.st !== cls) { e.classList.remove(e.dataset.st); e.classList.add(cls); e.dataset.st = cls; e.querySelector('.badge').replaceChildren(st === 'ok' ? icon('done') : st === 'warn' || st === 'bad' ? '!' : '') } e.querySelector('small').textContent = small }

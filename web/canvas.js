@@ -2,8 +2,16 @@
 import { h, s } from './ui.js'
 import { t } from './text.js'
 
-const LOW = 0.3, HIGH = 1.7, FIT = 1.2
-export function canvas(host) {
+const LOW = 0.3, HIGH = 1.7, FIT = 1.2, READ = 0.68, PAD = 28, FOOT = 34
+/** The size at which a drawing fits. Below READ the words cannot be read: then only the width has to fit, and the rest is reached by moving. */
+const scale = (w, H, bw, bh) => Math.max(LOW, Math.min(FIT, (w - PAD * 2) / bw, Math.max(READ, (H - FOOT - PAD * 2) / bh)))
+/** Of several ways to place the same pieces, [name, width, height], the one that reads best in this space. */
+export function best([w, H], ways) {
+  const worth = ([, bw, bh]) => { const k = scale(w, H, bw, bh); return k - 0.3 * Math.max(0, k * bh / Math.max(1, H - FOOT - PAD * 2) - 1) }
+  return ways.reduce((a, b) => (worth(b) > worth(a) + 0.01 ? b : a))[0]
+}
+/** `resized` is told about a new size, and answers true when it has drawn everything again. */
+export function canvas(host, resized) {
   const wires = s('svg', { class: 'wires', 'aria-hidden': 'true' }), world = h('div', { class: 'world' }, wires), view = h('div', { class: 'view' }, world), nodes = new Map(), paths = new Map()
   const tip = s('marker', { id: 'arrow', viewBox: '0 0 8 8', refX: 6.5, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, s('path', { d: 'M0 0L8 4L0 8z' })), dot = s('circle', { r: 7, class: 'dot' })
   let k = 1, x = 0, y = 0, moved = false, drag = null, box = null
@@ -11,8 +19,8 @@ export function canvas(host) {
   const grow = (a, b, w, H) => { box = box ? [Math.min(box[0], a), Math.min(box[1], b), Math.max(box[2], a + w), Math.max(box[3], b + H)] : [a, b, a + w, b + H] }
   function fit() {
     const w = view.clientWidth, H = view.clientHeight; if (!box || !w || !H) return
-    const [a, b, c, d] = box, pad = 28, foot = 34; moved = false
-    k = Math.max(LOW, Math.min(FIT, (w - pad * 2) / (c - a), (H - foot - pad * 2) / (d - b))); x = (w - (a + c) * k) / 2; y = (H - foot - (b + d) * k) / 2; draw()
+    const [a, b, c, d] = box; moved = false
+    k = scale(w, H, c - a, d - b); x = (w - (a + c) * k) / 2; y = Math.max(PAD - b * k, (H - FOOT - (b + d) * k) / 2); draw()
   }
   function zoom(to, px = view.clientWidth / 2, py = view.clientHeight / 2) { const n = Math.max(LOW, Math.min(HIGH, to)); x = px - (px - x) * n / k; y = py - (py - y) * n / k; k = n; moved = true; draw() }
   const spot = (e) => { const r = view.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
@@ -23,11 +31,14 @@ export function canvas(host) {
   let k0 = 1   // the Mac window reports a pinch in its own way
   view.addEventListener('gesturestart', (e) => { e.preventDefault(); k0 = k }); view.addEventListener('gesturechange', (e) => { e.preventDefault(); zoom(k0 * e.scale, ...spot(e)) })
   host.append(view, h('div', { class: 'zoomer' }, h('button', { 'aria-label': t('zoomIn'), title: t('zoomIn'), onclick: () => zoom(k * 1.2) }, '+'), h('button', { 'aria-label': t('zoomOut'), title: t('zoomOut'), onclick: () => zoom(k / 1.2) }, '−'), h('button', { onclick: fit }, t('fit'))))
-  const sizes = new ResizeObserver(() => { if (!moved) fit() }); sizes.observe(view)
+  const sizes = new ResizeObserver(() => { if (!resized?.() && !moved) fit() }); sizes.observe(view)
   wires.append(tip, dot); dot.style.display = 'none'
   return {
-    fit, dot, end: () => sizes.disconnect(),
-    zone(cls, x0, y0, w, H, title, note) { const e = h('div', { class: `zone ${cls}` }, h('p', {}, h('b', {}, title), note && [' ', h('span', {}, note)])); e.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${H}px`; world.prepend(e); grow(x0, y0, w, H); return e },
+    fit, dot, size: () => [view.clientWidth, view.clientHeight],
+    /** Where the person left it, to put it back after drawing again. */
+    held: () => (moved ? [k, x, y] : null), hold(at) { [k, x, y] = at; moved = true; draw() },
+    end: () => sizes.disconnect(),
+    zone(cls, x0, y0, w, H, title, note) { const e = h('div', { class: `zone ${cls}` }), p = h('p', { class: `zone-t ${cls}` }, h('b', {}, title), note && [' ', h('span', {}, note)]); p.style.cssText = `left:${x0 + 8}px;top:${y0 + 8}px;max-width:${w - 16}px`; world.append(p); e.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${H}px`; world.prepend(e); grow(x0, y0, w, H); return e },
     put(id, e, x0, y0, w, H, room = 0) { e.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${H}px`; nodes.set(id, e); world.append(e); grow(x0, y0, w, H + room); return e },
     line(id, d, cls = '') { const p = s('path', { d, class: `wire ${cls}` }); paths.set(id, p); wires.insertBefore(p, dot); return p },
     node: (id) => nodes.get(id), path: (id) => paths.get(id), nodes: () => nodes,
