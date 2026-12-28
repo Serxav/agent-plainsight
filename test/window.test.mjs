@@ -153,3 +153,17 @@ test('the version is the same everywhere', () => {
   assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, v); assert.equal(read('bin/agent-plainsight').match(/^version=(.+)$/m)[1], v)
   assert.equal(read('bin/agent-plainsight.cmd').match(/^set "VERSION=(.+?)"/m)[1], v)
 })
+
+test('a damaged or hostile history never brings it down', async () => {
+  const home = dir('broken'), d = dir('broken/projects/-x'), at = '2026-12-01T10:00:00.000Z', j = (x) => JSON.stringify(x) + '\n'
+  const ask = (content, more) => j({ type: 'user', timestamp: at, message: { role: 'user', content }, ...more }), answer = (content, usage = { input_tokens: 5, output_tokens: 5 }) => j({ type: 'assistant', timestamp: at, message: { id: 'm', role: 'assistant', model: 'claude-opus-5-6', content, usage } })
+  const files = ['', 'not json\n{"a":', ask('cut short') + '{"type":"assistant","mess', '[]\nnull\n3\n"x"\n{}\n', Buffer.from([0xff, 0xfe, 0, 1, 10, 0xc3, 0x28, 10]), ask('deep') + '{"type":"user","message":' + '['.repeat(100_000) + '\n',
+    ask('no such day', { timestamp: 'yesterday' }) + answer([{ type: 'text', text: 'x' }]), ask(null) + answer(null) + answer('text') + answer([null, 3, { type: 'tool_use' }, { type: 'tool_use', id: 7, name: 4, input: 'x' }]),
+    ask('impossible count') + answer([{ type: 'text', text: 'x' }], { input_tokens: -5, output_tokens: 1e300, cache_read_input_tokens: 'x' }), ask('whole and well') + answer([{ type: 'text', text: 'fine' }])]
+  files.forEach((x, i) => fs.writeFileSync(path.join(d, `11111111-2222-4333-8444-66666666666${i}.jsonl`), x))
+  const v = await open('broken', home), { rows } = await v.settled()
+  try {
+    assert.ok(rows.some((r) => r.task === 'whole and well'), 'the good one is still read')
+    for (const r of rows) { assert.equal((await v.get(`run/${r.key}?mode=mine`)).status, 200, r.task); assert.ok(r.usd >= 0 && r.usd < 1, `${r.task}: ${r.usd}`) }
+  } finally { assert.equal(await v.end(), 0) }
+})

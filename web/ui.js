@@ -48,7 +48,9 @@ export function dayName(key, short) {
   const v = new Date(y, m - 1, d).toLocaleDateString(loc(), o); return v[0].toUpperCase() + v.slice(1)
 }
 export const many = (k, n) => (n === 0 && t(`${k}0`) ? t(`${k}0`) : n === 1 ? t(`${k}1`) : t(`${k}N`, { n: num(n) }))
-export const titleOf = (r) => r.title || r.task?.split('\n')[0].replace(/^(.{0,88})\s.*$/, (all, a) => (all.length > 90 ? `${a}…` : all)) || r.type || r.key.slice(0, 8)
+/** A price is always an estimate; a tiny one says "less than" instead. */
+export const about = (n) => (n > 0 && n < 0.0005 ? usd(n) : `≈ ${usd(n)}`)
+export const titleOf = (r) => r.title || r.task?.split('\n')[0].replace(/^(.{0,88})\s.*$/, (all, a) => (all.length > 90 ? `${a}…` : all)) || (r.type && nameOf(r.type)) || t('noTitle')
 /** The kinds of agent that come with Claude Code get a name anybody understands; your own keep theirs. */
 export const nameOf = (type) => t('types')[type] || (type ? type.replace(/^.*:/, '').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(qa|ui|ux|vfx|api|seo|ai|ia|css|sql)\b/gi, (w) => w.toUpperCase()) : t('agent'))
 export const typeOf = (r) => nameOf(r.type)

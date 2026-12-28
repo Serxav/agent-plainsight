@@ -42,8 +42,12 @@ pub struct Tokens {
     pub out: f64,
     pub prompt: f64,
 }
+/// No answer has a thousand million tokens: a damaged count weighs nothing.
+fn sane(v: Option<&Value>) -> f64 {
+    v.and_then(Value::as_f64).filter(|n| (0.0..1e9).contains(n)).unwrap_or(0.0)
+}
 pub fn tokens(u: &Value) -> Tokens {
-    let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let n = |v: &Value, k: &str| sane(v.get(k));
     let write = n(u, "cache_creation_input_tokens");
     let hour = write.min(n(&u["cache_creation"], "ephemeral_1h_input_tokens"));
     let (fresh, read) = (n(u, "input_tokens"), n(u, "cache_read_input_tokens"));
@@ -94,7 +98,7 @@ pub fn openai(model: &str, u: &Value) -> Option<Cost> {
         "gpt-6-luna" => [0.1, 0.5, 0.01],
         _ => return None,
     };
-    let n = |k: &str| u.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let n = |k: &str| sane(u.get(k));
     let (all, again, write) = (n("input_tokens"), n("cached_input_tokens"), n("cache_write_input_tokens"));
     let (more, more_out) = if all > 272_000.0 { (2e-6, 1.5e-6) } else { (1e-6, 1e-6) };
     Some(Cost { again: again * read * more, new: ((all - again - write).max(0.0) * input + write * input * 1.25) * more, out: n("output_tokens") * output * more_out })

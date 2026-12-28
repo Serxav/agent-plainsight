@@ -1,5 +1,5 @@
 // The shell: the team on the left, the pages above, the timeline below. It asks for news and lets Claude point at things.
-import { $, dayKey, faceOf, h, icon, nameOf, num, tipOff, titleOf, usd } from './ui.js'
+import { $, dayKey, faceOf, h, icon, many, nameOf, num, tipOff, titleOf, usd } from './ui.js'
 import { data, get, isLive, loadPrefs, prefs, refresh, setPref, swap } from './net.js'
 import { lang, setLang, t } from './text.js'
 import * as flow from './flow.js'
@@ -7,7 +7,7 @@ import * as jobs from './jobs.js'
 import * as pages from './pages.js'
 import * as player from './player.js'
 import { intro } from './intro.js'
-import { today } from './today.js'
+import { today, todays } from './today.js'
 import * as trip from './journey.js'
 
 const PAGES = ['today', 'flow', 'boss', 'jobs', 'spend', 'compare', 'stumbles', 'learn', 'connect']
@@ -26,12 +26,12 @@ function mode(m) { if (data.mode === m) return; player.close(); flow.leave(); sh
 function side() {
   const { page, type } = route(), sample = data.mode !== 'mine', people = data.ready ? flow.team() : [], projects = [...new Set([...data.rows.values()].map((r) => r.project))].sort((a, b) => a.localeCompare(b)), box = $('side'), keep = box.querySelector('.team')?.scrollTop || 0
   const line = (href, face, name, on, live, cls = '') => h('a', { href, class: cls, 'aria-current': on ? 'page' : null }, h('span', { class: 'face' }, icon(face)), h('span', { class: 'nm' }, name), live && h('i', { class: 'pulse' }))
-  const live = [...data.rows.values()].filter(isLive).length, today = dayKey(Date.now() / 1000), n = [...data.rows.values()].filter((r) => r.kind === 'agent' && dayKey(r.start) === today).length
+  const fresh = todays(), live = fresh.filter(isLive).length, n = fresh.filter((r) => r.kind === 'agent').length, talks = fresh.length - n
   box.replaceChildren(h('a', { class: 'brand', href: '#/today' }, h('img', { src: 'icon.svg', alt: '' }), t('name')),
     projects.length < 2 ? '' : h('select', { 'aria-label': t('which'), onchange: (e) => { data.scope = e.target.value; setPref('project', data.scope || null); player.close(); shown = ''; if (type) location.hash = '#/flow'; side(); draw() } }, h('option', { value: '' }, t('allProjects')), projects.map((p) => h('option', { value: p, selected: p === data.scope }, p))),
     h('nav', { class: 'team', 'aria-label': t('wholeTeam') }, line('#/today', 'today', t('today'), page === 'today'), line('#/flow', 'team', t('wholeTeam'), page === 'flow' && !type), line('#/boss', 'boss', t('director'), page === 'boss', [...data.rows.values()].some((r) => isLive(r) && r.kind === 'session')),
       flow.TRADES.map((g) => { const list = people.filter((m) => m.trade === g); return list.length ? [h('h3', {}, t(`g_${g}`)), list.map((m) => line(`#/flow/${encodeURIComponent(m.type)}`, faceOf(m.type), nameOf(m.type), type === m.type, m.rows.some(isLive), m.rows.length ? '' : 'never'))] : null })),
-    h('div', { class: 'low' }, data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${n === 1 ? t('jobs1') : t('jobsN', { n: num(n) })}`),
+    h('div', { class: 'low' }, data.pending > 0 && data.ready ? h('p', { class: 'fine' }, t('reading', { n: num(data.pending) })) : h('p', { class: 'fine' }, live ? t('busyN', { n: live }) : t('nobody'), h('br'), `${t('todayD')}: ${[talks && many('toTalks', talks), n && many('toAgents', n)].filter(Boolean).join(` ${t('and')} `) || t('jobsN', { n: 0 })}`),
       sample && h('p', { class: 'fine note' }, t('sampleNote')),
       h('div', { class: 'seg', role: 'group' }, h('button', { 'aria-pressed': String(!sample), onclick: () => go('mine') }, t('mine')), h('button', { 'aria-pressed': String(sample), onclick: () => go('sample') }, t('sample')))))
   box.querySelector('.team').scrollTop = keep

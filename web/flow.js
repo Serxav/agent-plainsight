@@ -1,6 +1,6 @@
 // «Flow»: the team as a workflow. With nobody chosen, the whole team; with an agent, the pieces it is made of,
 // and one of its jobs travelling through them at the moment the timeline shows.
-import { $, MODELS, dayKey, dayName, dialog, faceOf, h, hint, icon, laneOf, many, mark, nameOf, num, prose, span, titleOf, usd } from './ui.js'
+import { $, MODELS, about, dayKey, dayName, dialog, faceOf, h, hint, icon, laneOf, many, mark, nameOf, num, prose, span, titleOf, usd } from './ui.js'
 import { bad, data, inScope, isLive, post, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
@@ -186,7 +186,7 @@ function paint(j) {
   for (const [id, why] of [['permission', 'permission'], ['rules', 'hook']]) set(id, whys[why] ? many('stopz', whys[why]) : t('noStop'), whys[why] ? 'warn' : 'ok')
   const ran = j.view.slice(0, j.at + 1).filter((x) => x.verb === 'test')
   set('tests', ran.length ? (whys.tests ? t('withBad', { n: num(ran.length), m: many('failz', whys.tests) }) : many('timez', ran.length)) : t('files0'), !ran.length ? 'off' : ran.at(-1).error ? 'bad' : 'ok')
-  set('clock', span(r.active), 'ok'); set('money', `≈ ${usd(r.usd)}`, 'ok'); facts(me, r)
+  set('clock', span(r.active), 'ok'); set('money', about(r.usd), 'ok'); facts(me, r)
   const files = filesOf(j).filter((x) => x.n <= (now?.n ?? 0)); set('files', files.length ? many('filez', files.length) : t('files0'), files.length ? 'ok' : 'off')
   const end = endOf(j); set('report', over && end ? t('delivered2') : t('notYet'), over && end ? 'ok' : bad(r) && over ? 'bad' : 'off'); set('you', over && end ? t('pending') : '', '')
   const hub = cv.node('agent'); hub.classList.toggle('work', live && j.live); hub.classList.toggle('bad', bad(r) && over); hub.classList.toggle('ok', over && r.state === 'done')
@@ -227,7 +227,7 @@ function card(id, j) {
       files: () => (files.length ? [h('ul', { class: 'files' }, files.map((x) => h('li', {}, h('code', {}, x.target.split(/[\\/]/).slice(-2).join('/')), data.mode === 'mine' && h('button', { class: 'soft', 'aria-label': t('showFile'), title: t('showFile'), onclick: (e) => { const b = e.currentTarget; post('reveal', { key: j.key, step: x.n }).catch(() => { b.disabled = true }) } }, icon('folder')))))] : [h('p', {}, t('files0'))]),
       model: () => [h('p', {}, MODELS(r.model))], memory: () => [h('p', {}, r.memory ? t('pages', { n: num(Math.max(1, Math.round(r.memory / 530))) }) : '')], guides: () => [uses(j.view.filter((x) => x.verb === 'skill'))],
       permission: () => [uses(j.view.filter((x) => x.why === 'permission'))], rules: () => [uses(j.view.filter((x) => x.why === 'hook'))], tests: () => [uses(j.view.filter((x) => x.verb === 'test'))],
-      clock: () => [h('p', {}, span(r.active))], money: () => [h('p', {}, `≈ ${usd(r.usd)}`), h('p', { class: 'dim' }, t('costHelp'))], you: () => [] }[id]?.() || [uses(j.view.filter((x) => pieceOf(x) === id))]
+      clock: () => [h('p', {}, span(r.active))], money: () => [h('p', {}, about(r.usd)), h('p', { class: 'dim' }, t('costHelp'))], you: () => [] }[id]?.() || [uses(j.view.filter((x) => pieceOf(x) === id))]
   } else if (me?.def?.body && id === 'notes') mine = [button(t('readIt'), () => dialog(name, prose(me.def.body), true))]
   const list = mine.flat().filter(Boolean)
   $('board').append(h('aside', { class: 'card', 'aria-label': name }, h('header', {}, h('span', { class: 'face' }, icon(id === 'team' ? 'agent' : id)), h('h2', {}, name), h('button', { class: 'soft', onclick: shut }, t('close'))), h('p', {}, what),

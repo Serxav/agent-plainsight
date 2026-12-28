@@ -1,5 +1,5 @@
 // The other pages: Claude directing, stumbles, comparing agents, spending, learning and connecting.
-import { MODELS, copyLine, dayKey, dayName, faceOf, h, hint, hour, icon, many, nameOf, num, pill, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
+import { MODELS, about, copyLine, dayKey, dayName, faceOf, h, hint, hour, icon, many, nameOf, num, pill, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
 import { bad, data, get, inScope, isLive, prefs, setPref, sorted } from './net.js'
 import { team } from './flow.js'
 import { LINE, lang, t } from './text.js'
@@ -43,7 +43,7 @@ export async function spending(root, go) {
   const top = Math.max(...perDay.values(), 0.0001), nice = (() => { const p = 10 ** Math.floor(Math.log10(top)); return [1, 2, 5, 10].map((x) => x * p).find((x) => x >= top) })()
   const limit = h('input', { type: 'number', min: 0, step: 1, value: prefs.limit || '', 'aria-label': t('limit'), onchange: (e) => { const v = Math.max(0, Number(e.target.value) || 0); setPref('limit', v || null) } })
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('spT')), h('p', { class: 'lead' }, t('spP')), periods(spDays, (v) => { spDays = v; spending(root, go) })),
-    h('section', { class: 'money' }, h('div', { class: 'sum' }, h('span', {}, t('total')), h('strong', {}, `≈ ${usd(total)}`), h('span', {}, `${usd(total / real)} ${t('dayAvg')}`), h('label', {}, t('limit'), h('span', { class: 'amount' }, lang === 'es' ? [limit, '$'] : ['$', limit]))),
+    h('section', { class: 'money' }, h('div', { class: 'sum' }, h('span', {}, t('total')), h('strong', {}, about(total)), h('span', {}, `${usd(total / real)} ${t('dayAvg')}`), h('label', {}, t('limit'), h('span', { class: 'amount' }, lang === 'es' ? [limit, '$'] : ['$', limit]))),
       h('figure', {}, h('figcaption', {}, t('perDay')), h('div', { class: 'chart' }, h('div', { class: 'grid' }, [1, 0.5, 0].map((k) => h('span', {}, usd(nice * k)))),
         h('div', { class: 'cols' }, [...perDay].map(([k, v], i) => { const e = h('div', { class: 'col', tabindex: 0, 'aria-label': `${dayName(k)}: ${usd(v)}` }, h('i', { style: { height: `${v / nice * 100}%` } }), (i === 0 || i === days.length - 1 || (days.length <= 7) || (i % Math.ceil(days.length / 6) === 0 && days.length - i > days.length / 9)) && h('small', {}, dayName(k, true))); return hint(e, () => h('div', {}, h('b', {}, usd(v)), h('small', {}, dayName(k)))) }))),
         h('details', {}, h('summary', {}, t('asTable')), h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('day')), h('th', {}, t('cost')))), h('tbody', {}, [...perDay].reverse().filter((x) => x[1]).map(([k, v]) => h('tr', {}, h('td', {}, dayName(k)), h('td', {}, usd(v))))))))),

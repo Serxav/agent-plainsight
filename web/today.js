@@ -1,5 +1,5 @@
 // The first page: in five seconds, what was done, what needs a look and what it cost.
-import { dayKey, faceOf, h, icon, many, nameOf, num, pill, span, titleOf, trail, typeOf, usd } from './ui.js'
+import { about, dayKey, faceOf, h, icon, many, nameOf, num, pill, span, titleOf, trail, typeOf, usd } from './ui.js'
 import { bad, data, inScope, isLive, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
@@ -10,6 +10,8 @@ const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k])
 const midnight = (back) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d / 1000 }
 const RANGE = { day: () => [midnight(0), Infinity], yes: () => [midnight(1), midnight(0)], week: () => [midnight(6), Infinity] }
 const inside = ([from, to]) => sorted().filter((r) => r.start < to && r.end >= from && (r.steps > 1 || isLive(r)))
+/** Today's jobs, for whoever else counts them: one rule, one number. */
+export const todays = () => inside(RANGE.day())
 const who = (r) => (r.kind === 'agent' ? typeOf(r) : r.by === 'codex' ? 'Codex' : 'Claude')
 
 /** Why a job needs the person, the most serious reason first; null when it does not. `n` is the step to open. */
@@ -64,7 +66,7 @@ export async function today(root, go) {
   const look = rows.map((r) => [r, worry(r, range)]).filter((x) => x[1]).sort((a, b) => ORDER.indexOf(a[1].why) - ORDER.indexOf(b[1].why) || b[0].updated - a[0].updated)
   const talks = rows.filter((r) => r.kind === 'session').length, live = rows.filter(isLive), label = t({ day: 'toDay', yes: 'toYes', week: 'toWeek' }[at])
   const title = !rows.length ? t('toNone') : look.length ? many('toLook', look.length) : live.length ? t(live.some((r) => r.kind === 'agent' || r.by === 'codex') ? 'toLive' : 'toLiveC') : t('toOk')
-  const lead = rows.length ? t('toLine', { when: label, jobs: [talks && many('toTalks', talks), agents.length && many('toAgents', agents.length)].filter(Boolean).join(` ${t('and')} `), stumbles: many('stumbles', falls), usd: usd(cost) }) : t('toNoneP')
+  const lead = rows.length ? t('toLine', { when: label, jobs: [talks && many('toTalks', talks), agents.length && many('toAgents', agents.length)].filter(Boolean).join(` ${t('and')} `), stumbles: many('stumbles', falls), usd: cost > 0 && cost < 0.0005 ? t('tiny') : t('aboutUsd', { usd: usd(cost) }) }) : t('toNoneP')
   const usual = at === 'week' ? before7(money, range[0]) : usualDay(money, range[0]), change = usual && t(at === 'week' ? 'toWeekB' : 'toUsual', { jobs: many('jobz', Math.round(usual.jobs)), stumbles: many('stumbles', Math.round(usual.falls)), usd: usd(usual.usd) }), tired = worse(sorted().filter((r) => r.kind === 'agent'), range)
   const reason = (w) => { const [a, b] = t('toWhy')[w.why]; return [fill(a, { n: w.times }), b] }
 
@@ -79,7 +81,7 @@ export async function today(root, go) {
   const busy = (r) => h('a', { class: 'busy', href: r.kind === 'agent' ? `#/flow/${encodeURIComponent(r.type)}/${r.key}` : `#/job/${r.key}` }, h('i', { class: 'pulse' }), h('b', {}, titleOf(r)), h('span', {}, r.last ? phrase(r.last, lang).split('\n')[0] : ''), h('small', {}, who(r)))
   const work = (r) => { const team = kids(r), all = [r, ...team], sum = (f) => all.reduce((a, x) => a + f(x), 0); return h('article', { class: 'did-it' },
     h('a', { class: 'body', href: `#/job/${r.key}` }, h('header', {}, h('h3', {}, titleOf(r)), pill(r.state)), h('p', {}, r.said || t(isLive(r) ? 'stillWorking' : 'toNoSaid')), trail(r.trail, { width: 520, height: 20 }),
-      h('small', {}, [r.by === 'codex' ? 'Codex' : null, r.project, team.length ? many('toAgents', team.length) : null, sum((x) => x.files) ? many('filez', sum((x) => x.files)) : null, span(r.active), `≈ ${usd(sum((x) => x.usd))}`].filter(Boolean).join(' · '))),
+      h('small', {}, [r.by === 'codex' ? 'Codex' : null, r.project, team.length ? many('toAgents', team.length) : null, sum((x) => x.files) ? many('filez', sum((x) => x.files)) : null, span(r.active), about(sum((x) => x.usd))].filter(Boolean).join(' · '))),
     team.length > 0 && h('div', { class: 'crew' }, team.slice(0, 12).map((k) => h('a', { href: `#/flow/${encodeURIComponent(k.type)}/${k.key}`, class: worry(k, range) ? 'fell' : '' }, isLive(k) ? h('i', { class: 'pulse' }) : icon(worry(k, range) ? 'stumbles' : 'done'), nameOf(k.type))))) }
   const rest = (n) => n > 0 && h('a', { class: 'more', href: '#/jobs' }, t('toMore', { n }))
 

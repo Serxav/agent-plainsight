@@ -1,5 +1,5 @@
 // «Jobs»: the list on the left; on the right one job, step by step, with every stumble explained.
-import { $, LANES, MODELS, dayKey, dayName, dialog, h, hint, hour, icon, laneOf, many, mark, num, pill, prose, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
+import { $, LANES, MODELS, about, dayKey, dayName, dialog, h, hint, hour, icon, laneOf, many, mark, num, pill, prose, seg, span, titleOf, trail, typeOf, usd } from './ui.js'
 import { bad, data, image, isLive, post, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
@@ -60,7 +60,7 @@ function top(j) {
   const r = j.row, fact = (name, value, help) => { const e = h('div', {}, h('dt', {}, name), h('dd', {}, value)); return help ? hint(e, () => help) : e }
   if (!$('j-state')) return
   $('j-state').replaceChildren(pill(r.state))
-  $('j-facts').replaceChildren(fact(t('time'), span(r.active), t('timeHelp')), fact(t('actions'), num(r.counts.reduce((a, b) => a + b, 0)), summary(r)), fact(t('stumblesL'), num(r.fails.length)), fact(t('cost'), `${r.priced ? '≈' : t('noPrice')} ${usd(r.usd)}`, t('costHelp')), r.model ? fact(t('model'), MODELS(r.model)) : '')
+  $('j-facts').replaceChildren(fact(t('time'), span(r.active), t('timeHelp')), fact(t('actions'), num(r.counts.reduce((a, b) => a + b, 0)), summary(r)), fact(t('stumblesL'), num(r.fails.length)), fact(t('cost'), r.priced ? about(r.usd) : `${t('noPrice')} ${usd(r.usd)}`, t('costHelp')), r.model ? fact(t('model'), MODELS(r.model)) : '')
 }
 function rows(j) {
   const box = $('rows'); if (!box) return
