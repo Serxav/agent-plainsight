@@ -8,6 +8,6 @@
   "license": "MIT",
   "keywords": ["agents", "subagents", "observability", "cost", "dashboard"],
   "mcpServers": {
-    "plainsight": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp.mjs"] }
+    "plainsight": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/agent-plainsight", "args": ["mcp"] }
   }
 }

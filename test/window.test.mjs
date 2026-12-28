@@ -1,4 +1,5 @@
-// The window's server, the example and the door for Claude, all with invented agents.
+// The real program from the outside: its server, the example and the door for Claude. All with invented agents.
+// Build it first: cd engine && cargo build --release
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -8,126 +9,120 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { after, before, test } from 'node:test'
-import { sample } from '../src/sample.mjs'
-import { serve } from '../src/server.mjs'
-import { Store, definition, doubts } from '../src/store.mjs'
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-test-'))
-process.env.PLAINSIGHT_HOME = tmp
-let s, w
-const get = (p, headers = { 'x-plainsight-key': w.key }) => fetch(`${w.base}/api/${p}`, { headers })
-const post = (p, body) => fetch(`${w.base}/api/${p}`, { method: 'POST', headers: { 'x-plainsight-key': w.key }, body: JSON.stringify(body) })
-const settled = async () => { for (;;) { const r = await (await get('state')).json(); if (r.rows.length && !r.pending) return r; await new Promise((ok) => setTimeout(ok, 30)) } }
-before(async () => { s = sample('en'); w = await serve({ home: s.home }); await settled() })
-after(() => { w.close(); s.close(); fs.rmSync(tmp, { recursive: true, force: true }) })
+const root = path.resolve(import.meta.dirname, '..'), ENGINE = path.join(root, 'engine/target/release', process.platform === 'win32' ? 'agent-plainsight.exe' : 'agent-plainsight')
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plainsight-test-')))
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), dir = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive: true }); return d }
+
+/** Starts a window of its own, with its own history, choices and temporary folder. */
+async function open(name, home) {
+  const env = { ...process.env, PLAINSIGHT_HOME: dir(`${name}-door`), CLAUDE_CONFIG_DIR: home, TMPDIR: dir(`${name}-tmp`), TEMP: dir(`${name}-tmp`), TMP: dir(`${name}-tmp`) }
+  const p = spawn(ENGINE, ['--pipe'], { env, stdio: ['pipe', 'pipe', 'inherit'] }), [said] = await once(p.stdout, 'data')
+  const [base, key] = JSON.parse(said).url.split('/#')
+  const get = (x, headers = { 'x-plainsight-key': key }) => fetch(`${base}/api/${x}`, { headers }), post = (x, body) => fetch(`${base}/api/${x}`, { method: 'POST', headers: { 'x-plainsight-key': key }, body: JSON.stringify(body) })
+  const settled = async (mode = 'mine') => { for (;;) { const r = await (await get(`state?mode=${mode}`)).json(); if (r.rows.length && !r.pending) return r; await pause(30) } }
+  return { env, base, key, get, post, settled, async end() { p.stdin.end(); const [code] = await once(p, 'exit'); return code } }
+}
+let w
+before(async () => { w = await open('main', dir('empty')); await w.settled('en') })
+after(async () => { await w.end(); fs.rmSync(tmp, { recursive: true, force: true }) })
+const history = (name, files) => { const home = dir(name), d = dir(path.join(name, 'projects/-x')); files.forEach((lines, i) => fs.writeFileSync(path.join(d, `11111111-2222-4333-8444-55555555555${i}.jsonl`), lines.map((l) => JSON.stringify(l) + '\n').join(''))); return home }
 
 test('only this computer, with the key, gets an answer', async () => {
-  assert.equal((await get('state', {})).status, 401)
-  assert.equal((await get('state', { 'x-plainsight-key': 'x'.repeat(48) })).status, 401)
-  const other = await new Promise((ok) => http.get(w.base, { headers: { host: 'evil.example' } }, (r) => ok(r.statusCode)))
-  assert.equal(other, 403)
-  assert.equal((await get('run/..%2f..%2fetc')).status, 400)
-  assert.equal((await fetch(`${w.base}/../package.json`)).status, 404)
-  const home = await fetch(w.base); assert.match(home.headers.get('content-security-policy'), /default-src 'none'/)
-  assert.equal(fs.statSync(path.join(tmp, 'window.json')).mode & 0o077, 0)
+  assert.equal((await w.get('state', {})).status, 401)
+  assert.equal((await w.get('state', { 'x-plainsight-key': 'x'.repeat(48) })).status, 401)
+  const ask = (options) => new Promise((ok) => http.get(w.base, options, (r) => ok(r.statusCode)))
+  assert.equal(await ask({ headers: { host: 'evil.example' } }), 403)
+  assert.equal(await ask({ path: '/../Cargo.toml' }), 404)
+  assert.equal((await w.get('run/..%2f..%2fetc')).status, 400)
+  const page = await fetch(w.base); assert.match(page.headers.get('content-security-policy'), /default-src 'none'/)
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(w.env.PLAINSIGHT_HOME, 'window.json')).mode & 0o077, 0)
 })
 
-test('the example has every state, and an agent that keeps working', async () => {
-  const { rows } = await settled(), states = new Set(rows.map((r) => r.state))
+test('every file of the window travels inside the program', async () => {
+  for (const f of fs.readdirSync(path.join(root, 'web'))) { const r = await fetch(`${w.base}/${f}`); assert.equal(r.status, 200, f); assert.equal(await r.text(), fs.readFileSync(path.join(root, 'web', f), 'utf8'), `${f}: build the engine again`) }
+})
+
+test('the example has every state, in both languages, and an agent that keeps working', async () => {
+  const { rows } = await w.settled('en'), states = new Set(rows.map((r) => r.state)), es = await w.settled('es')
   for (const x of ['working', 'done', 'error']) assert.ok(states.has(x), x)
+  assert.equal(es.rows.length, rows.length)
   const live = rows.find((r) => r.kind === 'agent' && r.state === 'working')
-  await new Promise((ok) => setTimeout(ok, 6500))
-  assert.ok((await (await get(`run/${live.key}`)).json()).steps.length > live.steps)
+  for (let i = 0; ; i++) { if ((await (await w.get(`run/${live.key}?mode=en`)).json()).steps.length > live.steps) break; assert.ok(i < 100, 'it stopped'); await pause(100) }
 })
 
 test('one job: steps, picture, children and only what is new', async () => {
-  const { rows } = await settled(), job = rows.find((r) => /basket/.test(r.title))
-  const r = await (await get(`run/${job.key}`)).json()
+  const { rows } = await w.settled('en'), job = rows.find((r) => /basket/.test(r.title))
+  const r = await (await w.get(`run/${job.key}?mode=en`)).json()
   assert.equal(r.steps.filter((x) => x.why === 'tests').length, 2)
-  const img = await get(`image/${job.key}/${r.steps.find((x) => x.image).n}`)
-  assert.equal(img.headers.get('content-type'), 'image/png')
-  assert.equal((await get(`image/${job.key}/0`)).status, 404)
-  assert.equal((await (await get(`run/${job.key}?since=${r.rev}`)).json()).steps.length, 0)
-  assert.equal((await (await get(`run/${job.session}`)).json()).children.length, 6)
-  assert.equal((await post('reveal', { key: job.key, step: 0 })).status, 404, 'a file it only read is never opened')
+  const img = await w.get(`image/${job.key}/${r.steps.find((x) => x.image).n}?mode=en`); assert.equal(img.headers.get('content-type'), 'image/png')
+  assert.equal((await w.get(`image/${job.key}/0?mode=en`)).status, 404)
+  assert.equal((await (await w.get(`run/${job.key}?mode=en&since=${r.rev}`)).json()).steps.length, 0)
+  assert.equal((await (await w.get(`run/${job.session}?mode=en`)).json()).children.length, 6)
+  for (const a of rows.filter((x) => x.kind === 'agent')) { const run = await (await w.get(`run/${a.session}?mode=en`)).json(); assert.ok(run.steps.some((x) => x.id === a.call), a.title) }
 })
 
 test('an agent that says it finished with its last tests failing is pointed out', async () => {
-  const { rows } = await settled(), by = (re) => rows.find((r) => re.test(r.title))
+  const { rows } = await w.settled('en'), by = (re) => rows.find((r) => re.test(r.title))
   const r = by(/before opening/); assert.equal(r.state, 'done'); assert.equal(r.red, 3); assert.match(r.said, /ready to open/)
   assert.equal(by(/basket/).red, null, 'it failed twice, but the last tests passed')
-  const test = { n: 0, verb: 'test', kind: 'run', end: 1, error: 'x', why: 'tests' }
-  assert.equal(doubts([test]).red, 0)
-  assert.equal(doubts([test, { n: 1, verb: 'run', kind: 'run', end: 2, what: 'bash ci.sh', detail: 'bash ci.sh && npm test' }]).red, null, 'they passed later, inside another command')
-  const fall = (n, what, why) => ({ n, verb: 'does', what, error: 'x', why })
-  assert.equal(doubts([0, 1, 2].map((n) => fall(n, 'a', 'program'))).wall, null)
-  assert.deepEqual(doubts([fall(0, 'a'), fall(1, 'b'), fall(2, 'a'), fall(3, 'a'), fall(4, 'a')]).wall, { n: 4, times: 4 })
+})
+
+test('the team, and the choices that survive a restart', async () => {
+  const r = (await (await w.get('team?mode=en')).json()).find((x) => x.type === 'reviewer')
+  assert.deepEqual(r.tools, ['Read', 'Grep', 'Edit', 'Bash', 'WebFetch']); assert.match(r.body, /Miga/)
+  await w.post('prefs', { lang: 'es', bad: { a: 1 }, 'NO': 1 }); assert.deepEqual(await (await w.get('prefs')).json(), { lang: 'es' })
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.env.PLAINSIGHT_HOME, 'choices.json'))), { lang: 'es' })
 })
 
 test('money: an answer repeated in a continued conversation is paid once', async () => {
-  const home = fs.mkdtempSync(path.join(tmp, 'home-')), dir = path.join(home, 'projects/-x'); fs.mkdirSync(dir, { recursive: true })
-  const line = JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { id: 'same', model: 'claude-opus-5-6', content: [{ type: 'text', text: 'hi' }], usage: { output_tokens: 1e6 } } }) + '\n'
-  const other = line.replace('same', 'other').replace('opus-5-6', 'sonnet-5-6')
-  for (const n of [1, 2]) fs.writeFileSync(path.join(dir, `11111111-2222-4333-8444-55555555555${n}.jsonl`), line + (n === 1 ? other : ''))
-  const st = new Store(home); st.refresh(); while (st.pending) await new Promise(setImmediate)
-  assert.equal(st.list().rows.length, 2)
-  assert.deepEqual(st.spend().map((x) => [x[2], x[4]]).sort((a, b) => b[0] - a[0]), [[20, 'claude-opus-5-6'], [10, 'claude-sonnet-5-6']])
-  fs.rmSync(path.join(dir, '11111111-2222-4333-8444-555555555552.jsonl')); st.refresh()
-  assert.equal(st.list(st.rev - 1).all, true, 'the window hears that a job is gone')
+  const line = (id, model) => ({ type: 'assistant', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { id, model, content: [{ type: 'text', text: 'hi' }], usage: { output_tokens: 1e6 } } })
+  const home = history('money', [[line('same', 'claude-opus-5-6'), line('other', 'claude-sonnet-5-6')], [line('same', 'claude-opus-5-6')]]), m = await open('money', home)
+  try {
+    const { rows, rev } = await m.settled(); assert.equal(rows.length, 2)
+    const list = await (await m.get('spend')).json()
+    assert.deepEqual(list.map((x) => [x[2], x[4]]).sort((a, b) => b[0] - a[0]), [[20, 'claude-opus-5-6'], [10, 'claude-sonnet-5-6']])
+    for (const x of list) assert.ok(Math.abs(x[5] + x[6] + x[7] - x[2]) < 1e-9, 'the parts add up')
+    fs.rmSync(path.join(home, 'projects/-x/11111111-2222-4333-8444-555555555551.jsonl'))
+    for (let i = 0; ; i++) { const r = await (await m.get(`state?since=${rev}`)).json(); if (r.all && r.rows.length === 1) break; assert.ok(i < 60, 'the window hears that a job is gone'); await pause(100) }
+  } finally { await m.end() }
+})
+
+test('a conversation started as one agent belongs to it, and without a closing answer it was cut short', async () => {
+  const job = (stop) => [{ type: 'agent-setting', agentSetting: 'painter' }, { type: 'user', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { content: 'Paint' } },
+    { type: 'assistant', timestamp: '2026-12-01T10:00:05Z', message: { id: stop, model: 'claude-opus-5-6', stop_reason: stop, content: [stop === 'end_turn' ? { type: 'text', text: 'Done' } : { type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/x/a' } }] } }]
+  const m = await open('alone', history('alone', [job('end_turn'), job('tool_use')]))
+  try { assert.deepEqual((await m.settled()).rows.map((r) => [r.key.slice(-1), r.kind, r.type, r.state]).sort(), [['0', 'agent', 'painter', 'done'], ['1', 'agent', 'painter', 'cut']]) } finally { await m.end() }
 })
 
 test('Claude lists, reads and takes the window to a moment', async () => {
-  const p = spawn(process.execPath, [path.resolve(import.meta.dirname, '../src/mcp.mjs')], { env: { ...process.env, PLAINSIGHT_HOME: tmp }, stdio: ['pipe', 'pipe', 'inherit'] })
-  const wait = new Map(); let id = 0
-  readline.createInterface({ input: p.stdout }).on('line', (l) => { const m = JSON.parse(l); wait.get(m.id)(m) })
-  const ask = (method, params) => new Promise((ok) => { wait.set(++id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') })
-  const tool = async (name, args) => (await ask('tools/call', { name, arguments: args })).result
+  const made = path.join(w.env.TMPDIR, fs.readdirSync(w.env.TMPDIR).find((d) => fs.readdirSync(path.join(w.env.TMPDIR, d, 'agents')).includes('reviewer.md'))), home = path.join(tmp, 'copy'); fs.cpSync(made, home, { recursive: true })
+  const m = await open('claude', home); await m.settled()
+  const p = spawn(ENGINE, ['mcp'], { env: m.env, stdio: ['pipe', 'pipe', 'inherit'] }), wait = new Map(); let id = 0
+  readline.createInterface({ input: p.stdout }).on('line', (l) => { const x = JSON.parse(l); wait.get(x.id)(x) })
+  const ask = (method, params) => new Promise((ok) => { wait.set(++id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') }), tool = async (name, args) => (await ask('tools/call', { name, arguments: args })).result
   try {
     assert.equal((await ask('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo.name, 'agent-plainsight')
     assert.equal((await ask('tools/list')).result.tools.length, 4)
     assert.match((await tool('list_jobs', { only: 'with_failures' })).content[0].text, /Build the basket/)
+    assert.match((await tool('list_jobs', {})).content[0].text, /its last tests failed \(step 4\)/)
     const read = (await tool('read_job', { job: 'basket' })).content[0].text
     assert.match(read, /"step": 6,/); assert.match(read, /the tests found a problem/)
-    await get('state')   // a window is looking, so no browser opens
-    assert.match((await tool('show_moment', { job: 'basket', step: 6, note: 'Here.' })).content[0].text, /step 6/)
-    const { show, claude } = await (await get('state')).json()
-    assert.equal(show.n, 5); assert.equal(show.note, 'Here.'); assert.equal(claude, true)
+    await m.get('state')   // a window is looking, so no browser opens
+    assert.match((await tool('show_moment', { job: 'basket', step: 6, note: 'Aquí, ¿ves?' })).content[0].text, /step 6/)
+    const { show, claude } = await (await m.get('state')).json()
+    assert.equal(show.n, 5); assert.equal(show.note, 'Aquí, ¿ves?'); assert.equal(claude, true)
     assert.equal((await tool('read_job', { job: 'zzz' })).isError, true)
     assert.ok((await ask('tools/call', { name: 'constructor' })).error)
-  } finally { p.kill() }
+  } finally { p.kill(); await m.end() }
 })
 
-test('the team: agents as their author wrote them, and the choices that survive a restart', async () => {
-  const team = await (await get('team')).json(), r = team.find((x) => x.type === 'reviewer')
-  assert.deepEqual(r.tools, ['Read', 'Grep', 'Edit', 'Bash', 'WebFetch']); assert.match(r.body, /Miga/)
-  const f = path.join(tmp, 'a.md'); fs.writeFileSync(f, '---\r\nname: "odd-one"\r\ndescription: >\r\n  Two\r\n  lines\r\ntools:\r\n  - Read\r\n  - Bash(git log:*)\r\n---\r\nBody')
-  assert.deepEqual({ ...definition(f) }, { type: 'odd-one', about: 'Two lines', model: null, tools: ['Read', 'Bash(git log:*)'], guides: [], body: 'Body' })
-  await post('prefs', { lang: 'es', bad: { a: 1 }, __proto__: null }); assert.deepEqual(await (await get('prefs')).json(), { lang: 'es' })
+test('it leaves when the app closes, and leaves nothing behind', async () => {
+  const m = await open('bye', dir('empty')); await m.settled('en'); assert.equal(await m.end(), 0)
+  assert.deepEqual(fs.readdirSync(m.env.PLAINSIGHT_HOME), []); assert.deepEqual(fs.readdirSync(m.env.TMPDIR), [])
 })
 
-test('a conversation started as one agent belongs to that agent', async () => {
-  const home = fs.mkdtempSync(path.join(tmp, 'home-')), dir = path.join(home, 'projects/-x'); fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, '11111111-2222-4333-8444-555555555551.jsonl'), [{ type: 'agent-setting', agentSetting: 'painter' }, { type: 'user', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { content: 'Paint' } }].map((x) => JSON.stringify(x)).join('\n') + '\n')
-  const st = new Store(home); st.refresh(); while (st.pending) await new Promise(setImmediate)
-  const [r] = st.list().rows; assert.equal(r.kind, 'agent'); assert.equal(r.type, 'painter')
-})
-
-test('an agent started by itself without a closing answer was cut short', async () => {
-  const home = fs.mkdtempSync(path.join(tmp, 'home-')), dir = path.join(home, 'projects/-x'); fs.mkdirSync(dir, { recursive: true })
-  const job = (n, stop) => fs.writeFileSync(path.join(dir, `11111111-2222-4333-8444-55555555556${n}.jsonl`), [{ type: 'agent-setting', agentSetting: 'painter' }, { type: 'user', timestamp: '2026-12-01T10:00:00Z', cwd: '/x', message: { content: 'Paint' } },
-    { type: 'assistant', timestamp: '2026-12-01T10:00:05Z', message: { id: `m${n}`, model: 'claude-opus-5-6', stop_reason: stop, content: [stop === 'end_turn' ? { type: 'text', text: 'Done' } : { type: 'tool_use', id: `t${n}`, name: 'Read', input: { file_path: '/x/a' } }] } }].map((x) => JSON.stringify(x)).join('\n') + '\n')
-  job(1, 'end_turn'); job(2, 'tool_use')
-  const st = new Store(home); st.refresh(); while (st.pending) await new Promise(setImmediate)
-  assert.deepEqual(Object.fromEntries(st.list().rows.map((r) => [r.key.slice(-1), r.state])), { 1: 'done', 2: 'cut' })
-})
-
-test('every agent of the example is joined to the action that sent it', async () => {
-  const { rows } = await settled()
-  for (const a of rows.filter((r) => r.kind === 'agent')) { const run = await (await get(`run/${a.session}`)).json(); assert.ok(run.steps.some((x) => x.id === a.call), a.title) }
-})
-
-test('the engine of the Mac app says its address and leaves when the app closes', { timeout: 10_000 }, async (t) => {
-  const p = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, '--pipe'], { env: { ...process.env, PLAINSIGHT_HOME: path.join(tmp, 'app'), CLAUDE_CONFIG_DIR: path.join(tmp, 'none') } }); t.after(() => p.kill())
-  const [said] = await once(p.stdout, 'data'); assert.match(JSON.parse(said).url, /^http:\/\/127\.0\.0\.1:\d+\/#/)
-  p.stdin.end(); const [code] = await once(p, 'exit'); assert.equal(code, 0)
+test('the version is the same everywhere', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8'), v = read('engine/Cargo.toml').match(/^version = "(.+)"/m)[1]
+  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, v); assert.equal(read('bin/agent-plainsight').match(/^version=(.+)$/m)[1], v)
 })

@@ -1,0 +1,41 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin, name: agent-plainsight-macos-arm64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: agent-plainsight-macos-x64 }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: agent-plainsight-linux-x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: agent-plainsight-linux-arm64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: agent-plainsight-windows-x64.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+        working-directory: engine
+      - run: |
+          f=engine/target/${{ matrix.target }}/release/agent-plainsight
+          if [ -f "$f.exe" ]; then f="$f.exe"; fi
+          mkdir out && cp "$f" "out/${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.name }}', path: out }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: cd out && sha256sum agent-plainsight-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes *
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -10,25 +10,6 @@ func say(_ en: String, _ es: String) -> String { spanish ? es : en }
 func hex(_ v: Int) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
 let desk = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? hex(0x17181a) : hex(0xecedee) }
 
-/// Node 20 or newer. An app does not get the paths of the terminal, so it looks in the usual places and then asks the shell.
-func findNode() -> String? {
-  func output(_ file: String, _ args: [String]) -> String? {
-    let p = Process(), out = Pipe(); p.executableURL = URL(fileURLWithPath: file); p.arguments = args; p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return nil }
-    DispatchQueue.global().asyncAfter(deadline: .now() + 8) { if p.isRunning { p.terminate() } }
-    let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-    return String(data: d, encoding: .utf8)
-  }
-  func good(_ f: String) -> Bool {
-    guard FileManager.default.isExecutableFile(atPath: f), let v = output(f, ["-v"])?.trimmingCharacters(in: .whitespacesAndNewlines), let n = Int(v.dropFirst().prefix { $0 != "." }) else { return false }
-    return n >= 20
-  }
-  let home = NSHomeDirectory()
-  for f in [env["PLAINSIGHT_NODE"] ?? "", "/opt/homebrew/bin/node", "/usr/local/bin/node", "\(home)/.volta/bin/node", "\(home)/.local/bin/node"] where good(f) { return f }
-  let said = output(env["SHELL"] ?? "/bin/zsh", ["-ilc", "command -v node"]) ?? ""
-  return said.split(separator: "\n").map(String.init).last { $0.hasPrefix("/") && good($0) }
-}
-
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
   var window: NSWindow!, web: WKWebView!, origin = "", closing = false, heard = Data()
   let server = Process(), hold = Pipe(), out = Pipe()
@@ -40,12 +21,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     web = WKWebView(frame: .zero, configuration: c); web.navigationDelegate = self; web.underPageBackgroundColor = desk
     window.contentView = web; window.center(); window.setFrameAutosaveName("window"); window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    DispatchQueue.global().async { let node = findNode(); DispatchQueue.main.async { self.start(node) } }
+    start()
   }
 
-  func start(_ node: String?) {
-    guard let node else { return fail(say("It needs Node 20 or newer. Install it from nodejs.org and open the app again.", "Hace falta Node 20 o más nuevo. Instálalo desde nodejs.org y vuelve a abrir la aplicación.")) }
-    server.executableURL = URL(fileURLWithPath: node); server.arguments = ["src/cli.mjs", "--pipe"]; server.currentDirectoryURL = Bundle.main.resourceURL
+  func start() {
+    server.executableURL = Bundle.main.url(forAuxiliaryExecutable: "engine"); server.arguments = ["--pipe"]
     server.standardInput = hold; server.standardOutput = out   // the engine leaves when this pipe closes, even if the app crashes
     server.terminationHandler = { _ in DispatchQueue.main.async { self.fail(say("The engine has stopped. Close the app and open it again.", "El motor se ha parado. Cierra la aplicación y ábrela otra vez.")) } }
     out.fileHandleForReading.readabilityHandler = { h in

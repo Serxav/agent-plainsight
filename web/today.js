@@ -20,10 +20,11 @@ export function worry(r, [from, to] = [0, Infinity]) {
   if (r.state === 'quiet') return { why: 'quiet', n: r.steps - 1 }
   if (isLive(r)) return null
   if (r.red !== null && during(r.red)) return { why: 'red', n: r.red }
+  if (r.blind != null && r.end >= from && r.end < to) return { why: 'blind', n: r.blind }
   if (r.wall && during(r.wall.n)) return { why: 'wall', n: r.wall.n ?? fall, times: r.wall.times }
   return null
 }
-const ORDER = ['red', 'error', 'cut', 'quiet', 'wall']
+const ORDER = ['red', 'error', 'cut', 'quiet', 'blind', 'wall']
 
 function copier(label, done, text) {
   const say = h('span', {}, label), b = h('button', { onclick: async () => {

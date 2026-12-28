@@ -39,6 +39,7 @@ export async function spending(root, go) {
   for (const x of inside) if (perDay.has(x[0])) perDay.set(x[0], perDay.get(x[0]) + x[2])
   const group = (f) => { const m = new Map(); for (const x of inside) { const r = data.rows.get(x[1]); if (r) { const k = f(r, x[4]); m.set(k, (m.get(k) || 0) + x[2]) } } const a = [...m].sort((p, q) => q[1] - p[1]); return a.length > 7 ? [...a.slice(0, 6), [t('other'), a.slice(6).reduce((n, x) => n + x[1], 0)]] : a }
   const bars = (title, items) => h('section', { class: 'bars' }, h('h2', {}, title), items.map(([k, v]) => h('div', {}, h('span', {}, k), h('b', {}, usd(v)), h('i', { style: { width: `${Math.max(0.5, v / (items[0][1] || 1) * 100)}%` } }))))
+  const parts = [['spAgain', 5], ['spNew', 6], ['spOut', 7]].map(([k, i]) => [t(k), inside.reduce((a, x) => a + (x[i] || 0), 0)]).sort((a, b) => b[1] - a[1]), again = total ? Math.round(inside.reduce((a, x) => a + (x[5] || 0), 0) / total * 100) : 0
   const top = Math.max(...perDay.values(), 0.0001), nice = (() => { const p = 10 ** Math.floor(Math.log10(top)); return [1, 2, 5, 10].map((x) => x * p).find((x) => x >= top) })()
   const limit = h('input', { type: 'number', min: 0, step: 1, value: prefs.limit || '', 'aria-label': t('limit'), onchange: (e) => { const v = Math.max(0, Number(e.target.value) || 0); setPref('limit', v || null) } })
   root.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'top' }, h('h1', {}, t('spT')), h('p', { class: 'lead' }, t('spP')), periods(spDays, (v) => { spDays = v; spending(root, go) })),
@@ -46,6 +47,7 @@ export async function spending(root, go) {
       h('figure', {}, h('figcaption', {}, t('perDay')), h('div', { class: 'chart' }, h('div', { class: 'grid' }, [1, 0.5, 0].map((k) => h('span', {}, usd(nice * k)))),
         h('div', { class: 'cols' }, [...perDay].map(([k, v], i) => { const e = h('div', { class: 'col', tabindex: 0, 'aria-label': `${dayName(k)}: ${usd(v)}` }, h('i', { style: { height: `${v / nice * 100}%` } }), (i === 0 || i === days.length - 1 || (days.length <= 7) || (i % Math.ceil(days.length / 6) === 0 && days.length - i > days.length / 9)) && h('small', {}, dayName(k, true))); return hint(e, () => h('div', {}, h('b', {}, usd(v)), h('small', {}, dayName(k)))) }))),
         h('details', {}, h('summary', {}, t('asTable')), h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('day')), h('th', {}, t('cost')))), h('tbody', {}, [...perDay].reverse().filter((x) => x[1]).map(([k, v]) => h('tr', {}, h('td', {}, dayName(k)), h('td', {}, usd(v))))))))),
+    total > 0 && h('div', { class: 'three' }, h('div', { class: 'wide' }, bars(t('spWhat'), parts), again >= 40 && h('p', { class: 'dim' }, t('spTip', { n: again })))),
     h('div', { class: 'three' }, bars(t('byProject'), group((r) => r.project)), bars(t('byType'), group((r) => (r.kind === 'agent' ? typeOf(r) : t('mainC')))), bars(t('byModel'), group((r, model) => MODELS(model) || t('unknown'))))))
 }
 
