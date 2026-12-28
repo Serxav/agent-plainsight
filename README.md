@@ -8,7 +8,7 @@
 
 A window onto your Claude Code and Codex agents:<br>what they did, where they failed and what it cost, in plain words.
 
-<img src="https://img.shields.io/badge/macOS%20·%20Linux%20·%20Windows-15191a" alt="macOS, Linux and Windows"> <img src="https://img.shields.io/badge/nothing%20leaves%20your%20computer-257de0" alt="Nothing leaves your computer"> <img src="https://img.shields.io/badge/made%20in%20Rust-6a4ce2" alt="Made in Rust"> <img src="https://img.shields.io/badge/license-MIT-168a50" alt="MIT license">
+<img src="https://img.shields.io/badge/macOS%20·%20Linux%20·%20Windows-15191a" alt="macOS, Linux and Windows"> <img src="https://img.shields.io/badge/your%20history%20stays%20on%20your%20computer-257de0" alt="Your history stays on your computer"> <img src="https://img.shields.io/badge/made%20in%20Rust-6a4ce2" alt="Made in Rust"> <img src="https://img.shields.io/badge/license-MIT-168a50" alt="MIT license">
 
 **[Install](#install)** · **[Look inside](#look-inside)** · **[Privacy](#privacy)** · **[Questions](#questions)**
 
@@ -59,7 +59,7 @@ On a Mac this opens the **Agent Plainsight** app, which is also in the Applicati
 
 **3. That is all.** Your agents are already there: it finds what Claude Code and Codex have saved, from every project. No agents yet? Press **Example** and watch an invented bakery open its online shop.
 
-To update, type `plainsight update`. On Windows, paste the first line again.
+When there is a new version, the window tells you: press **Update** and it opens again by itself. In a terminal, `plainsight update` does the same.
 
 ### How do my agents get there?
 
@@ -176,7 +176,7 @@ By day, project, agent and model. It can warn you when a day passes your limit.
 
 ## Privacy
 
-- **Nothing leaves your computer.** No account and no analytics. It goes online only to install or update the program, from this project's releases, and checks its fingerprint before using it.
+- **Your history never leaves your computer.** No account and no analytics. It goes online only to install or update the program, from this project's releases, and checks its fingerprint before using it. Once a day it asks GitHub which version is the latest, and sends nothing about you or your agents. You can turn that off: press **?**, then **Connection**.
 - **It only looks.** It reads files under `~/.claude` and `~/.codex` and never changes them. It cannot start, stop or change an agent.
 - **Only you can open it.** The window answers only on your own computer, with a new key at each start.
 - **When Claude or Codex read a job for you,** that text becomes part of your conversation with them, like anything else you show them.

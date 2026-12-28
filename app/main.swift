@@ -57,6 +57,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     case "theme": window.appearance = NSAppearance(named: text == "light" ? .aqua : .darkAqua)
     case "lang": if spanish != (text == "es") { spanish.toggle(); menus() }
     case "front": window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    case "restart":   // the engine has already put the new version in the place of this app
+      let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
+      p.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+      try? p.run(); NSApp.terminate(nil)
     case "ask":
       UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in
         if !ok { DispatchQueue.main.async { self.fail(text) } }

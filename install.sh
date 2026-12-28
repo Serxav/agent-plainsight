@@ -6,7 +6,7 @@
 set -eu
 main() {
   from="${PLAINSIGHT_FROM:-https://github.com/Serxav/agent-plainsight/releases/latest/download}"
-  bin="$HOME/.local/bin"; app="$HOME/Applications/Agent Plainsight.app"; mark='# added by Agent Plainsight'
+  bin="$HOME/.local/bin"; app="${PLAINSIGHT_APP:-$HOME/Applications/Agent Plainsight.app}"; mark='# added by Agent Plainsight'
   ours() { [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" = io.github.agent-plainsight ]; }
   fail() { echo "Agent Plainsight: $1 Nothing was changed." >&2; exit 1; }
 
@@ -40,7 +40,8 @@ main() {
   fi
 
   mkdir -p "$bin"; chmod +x "$new/$name"; mv -f "$new/$name" "$bin/plainsight"
-  if [ $with_app = yes ]; then mkdir -p "$HOME/Applications"; rm -rf "$app"; mv "$new/app/Agent Plainsight.app" "$app"; fi
+  if [ $with_app = yes ]; then mkdir -p "$(dirname "$app")"; rm -rf "$app"; mv "$new/app/Agent Plainsight.app" "$app"; fi
+  if [ -n "${PLAINSIGHT_QUIET:-}" ]; then return; fi   # the update button: the terminal is left as it is
   echo; echo "Ready: Agent Plainsight $("$bin/plainsight" --version)"
   if [ $with_app = yes ]; then echo "  The app:       open ~/Applications/\"Agent Plainsight.app\""; fi
   case ":$PATH:" in

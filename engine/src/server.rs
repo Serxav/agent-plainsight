@@ -2,6 +2,7 @@
 use crate::sample::Sample;
 use crate::scan::claude_home;
 use crate::store::Store;
+use crate::update::Place;
 use crate::util::{cut, now, re, read_json, text, user_home, write_private};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -46,6 +47,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Window {
     host: String,
     key: String,
+    place: Place,
+    background: bool,
     mine: Arc<Store>,
     samples: Mutex<HashMap<bool, (Sample, Arc<Store>)>>,
     show: Mutex<Option<(f64, Value)>>,
@@ -122,15 +125,30 @@ fn answer(s: &mut TcpStream, Reply(code, kind, body): Reply) {
 
 impl Window {
     /// Opens the server. With `idle`, it leaves by itself when nobody has looked for that long.
-    pub fn open(idle: Option<Duration>) -> std::io::Result<Arc<Window>> {
-        let l = TcpListener::bind(("127.0.0.1", 0))?;
+    /// `again`: this program has just taken the place of an older version, and keeps its address and its key.
+    pub fn open(idle: Option<Duration>, again: bool) -> std::io::Result<Arc<Window>> {
+        let old = again.then(|| read_json(&door_file())).flatten().and_then(|d| {
+            let (base, key) = (text(&d, "base")?, text(&d, "key")?);
+            let port: u16 = base.strip_prefix("http://127.0.0.1:")?.parse().ok()?;
+            (key.len() == 48 && key.bytes().all(|b| b.is_ascii_hexdigit())).then(|| (port, key.to_owned()))
+        });
+        let mut l = TcpListener::bind(("127.0.0.1", old.as_ref().map_or(0, |o| o.0)));
+        for _ in 0..50 {
+            if l.is_ok() || old.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100)); // the older one is still leaving
+            l = TcpListener::bind(("127.0.0.1", old.as_ref().map_or(0, |o| o.0)));
+        }
+        let l = l?;
         let mut key = [0u8; 24];
         getrandom::fill(&mut key).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let key = old.map_or_else(|| key.iter().map(|b| format!("{b:02x}")).collect(), |o| o.1);
         let w = Arc::new(Window {
-            host: format!("127.0.0.1:{}", l.local_addr()?.port()), key: key.iter().map(|b| format!("{b:02x}")).collect(), mine: Store::start(claude_home(), Some(crate::codex::home()), Duration::from_secs(2)),
+            host: format!("127.0.0.1:{}", l.local_addr()?.port()), key, place: crate::update::place(), background: idle.is_some(), mine: Store::start(claude_home(), Some(crate::codex::home()), Duration::from_secs(2)),
             samples: Default::default(), show: Default::default(), shown: AtomicU64::new(0), seen: AtomicU64::new(0), connected: AtomicU64::new(0), guests: AtomicUsize::new(0), closed: AtomicBool::new(false),
         });
-        let in_app = std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"));
+        let in_app = matches!(w.place, Place::App(_));
         write_private(&door_file(), &json!({ "base": format!("http://{}", w.host), "key": w.key, "pid": std::process::id(), "version": VERSION, "app": in_app }).to_string())?;
         let me = w.clone();
         std::thread::spawn(move || {
@@ -171,13 +189,16 @@ impl Window {
         if self.closed.swap(true, Relaxed) {
             return;
         }
+        self.stop();
+        if read_json(&door_file()).is_some_and(|d| d["pid"] == std::process::id()) {
+            let _ = std::fs::remove_file(door_file());
+        }
+    }
+    fn stop(&self) {
         self.mine.stop();
         for (_, (sample, store)) in lock(&self.samples).drain() {
             store.stop();
             drop(sample);
-        }
-        if read_json(&door_file()).is_some_and(|d| d["pid"] == std::process::id()) {
-            let _ = std::fs::remove_file(door_file());
         }
     }
 
@@ -229,6 +250,7 @@ impl Window {
             let Ok(b) = serde_json::from_slice::<Value>(if r.body.is_empty() { b"{}" } else { &r.body }) else { return no(400, "body") };
             return match what {
                 "prefs" => self.choose(&b),
+                "update" => self.update(),
                 "show" => self.point(&b, &self.store(mode)),
                 "reveal" if !matches!(mode.map(String::as_str), Some("en" | "es")) => self.reveal(&b),
                 _ => no(404, "not found"),
@@ -254,6 +276,7 @@ impl Window {
             ("prefs", _) => ok(&Value::Object(prefs())),
             ("spend", _) => ok(&json!(store.spend())),
             ("find", _) => store.find(r.query.get("q").map_or("", String::as_str)).map_or_else(|| no(404, "not found"), |x| ok(&json!({ "key": x.key }))),
+            ("update", _) => ok(&json!({ "latest": (self.place != Place::Other && prefs().get("updates") != Some(&json!(false))).then(crate::update::latest).flatten(), "alone": self.place != Place::Plugin })),
             ("about", _) => ok(&json!({ "version": VERSION })),
             ("run", Some(id)) => {
                 let Some(t) = store.trace(id) else { return no(404, "not found") };
@@ -284,6 +307,29 @@ impl Window {
         }
         let v = Value::Object(all);
         write_private(&prefs_file(), &v.to_string()).map_or_else(|_| no(500, "failed"), |()| ok(&v))
+    }
+
+    /// The person pressed Update. The app opens itself again; the command goes on as the new version.
+    fn update(&self) -> Reply {
+        static ONE: Mutex<()> = Mutex::new(());
+        let Ok(_one) = ONE.try_lock() else { return no(409, "already updating") };
+        if matches!(self.place, Place::Plugin | Place::Other) {
+            return no(400, "not here");
+        }
+        if let Err(e) = crate::update::install(&self.place, true) {
+            return no(502, cut(&e, 300));
+        }
+        if let Place::Command(exe) = self.place.clone() {
+            let background = self.background;
+            self.closed.store(true, Relaxed);
+            self.stop();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(400)); // the answer goes out first
+                crate::update::again(&exe, background);
+                std::process::exit(1);
+            });
+        }
+        ok(&json!({ "done": true }))
     }
 
     fn point(&self, b: &Value, store: &Store) -> Reply {
