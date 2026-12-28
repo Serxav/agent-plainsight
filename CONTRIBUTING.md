@@ -37,5 +37,5 @@ node --test
 - **Local.** It never sends anything about the person or their agents.
 - **It only looks.** It never starts, stops or changes an agent.
 - **Plain words.** Anybody can read it. Every text is in English and Spanish.
-- **Light.** One program. A new dependency needs a good reason.
+- **Light.** One program. A new dependency needs a good reason. After changing one, run `python3 scripts/licenses.py`.
 - **Invented examples.** No real history in the tests, the example or the pictures.
