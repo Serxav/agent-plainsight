@@ -61,6 +61,19 @@ On a Mac this opens the **Agent Plainsight** app, which is also in the Applicati
 
 To update, type `plainsight update`. On Windows, paste the first line again.
 
+### How do my agents get there?
+
+**By themselves.** There is nothing to connect and nothing to tell Claude. Every conversation and every agent it sends, past or new, appears in the window in a few seconds. Codex work too.
+
+If you see only conversations, Claude has been working alone. Paste one of these in Claude Code to have agents:
+
+| You want | Paste this in Claude Code |
+|:--|:--|
+| **Several agents for one task** | *Share this out among several agents working at the same time: [your task]* |
+| **An agent of your own, for always** | *Create a subagent called reviewer that checks every change before you tell me it is done. Save it in ~/.claude/agents so it works in all my projects.* |
+
+An agent you have just created appears as *not used yet* until its first job.
+
 ### Or from inside Claude Code or Codex
 
 With the plugin you can also ask *“Why did the last agent fail? Show me.”* and the window goes to the exact step.

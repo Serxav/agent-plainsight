@@ -1,6 +1,6 @@
 // «Flow»: the team as a workflow. With nobody chosen, the whole team; with an agent, the pieces it is made of,
 // and one of its jobs travelling through them at the moment the timeline shows.
-import { $, MODELS, about, dayKey, dayName, dialog, faceOf, h, hint, icon, laneOf, many, mark, nameOf, num, prose, span, titleOf, usd } from './ui.js'
+import { $, MODELS, about, copyLine, dayKey, dayName, dialog, faceOf, h, hint, icon, laneOf, many, mark, nameOf, num, prose, span, titleOf, usd } from './ui.js'
 import { bad, data, inScope, isLive, post, sorted } from './net.js'
 import { lang, t } from './text.js'
 import { phrase } from './words.js'
@@ -15,6 +15,10 @@ const pieceOf = (x) => (x.kind === 'agent' ? 'team' : TOOLS.includes(x.kind) ? x
 let cv = null, picked = null, raf = 0, me = null, spot = null, form = ''
 
 /** Everybody: the agents that have worked and the ones somebody wrote, each with its jobs. */
+/** How to have more agents: they are asked for in Claude Code, and come here by themselves. */
+function addAgent() {
+  dialog(t('adT'), [h('p', {}, t('adP')), ...t('adWays').flatMap(([title, line]) => [h('h2', { class: 'small' }, title), copyLine(line)]), h('p', { class: 'dim' }, t('adCodex'))])
+}
 export function team() {
   const all = new Map()
   for (const d of data.team) if (d.project === null ? !data.scope || data.mode !== 'mine' || [...data.rows.values()].some((r) => inScope(r) && r.type === d.type) : data.scope === d.project || (!data.scope && [...data.rows.values()].some((r) => r.type === d.type))) all.set(d.type, { type: d.type, def: d, rows: [] })
@@ -57,7 +61,7 @@ export function drawTeam(root) {
   const people = team(), rows = sorted(), jobs = rows.filter((r) => r.kind === 'agent'), live = rows.filter(isLive).length, kept = !me && cv?.held(), was = form
   leave(); player.close()
   const choose = () => `${data.mode}/${data.scope}/${best(cv.size(), ways(people))}`
-  board(root, head('team', t('wholeTeam'), t('teamLine', { jobs: many('jobs', jobs.length), now: live ? t('busyN', { n: live }) : t('nobody') })), () => { if (!cv || choose() === form) return false; drawTeam(root); return true })
+  board(root, head('team', t('wholeTeam'), t('teamLine', { jobs: many('jobs', jobs.length), now: live ? t('busyN', { n: live }) : t('nobody') }), h('div', { class: 'ftools' }, h('button', { onclick: addAgent }, icon('plus'), t('adT')))), () => { if (!cv || choose() === form) return false; drawTeam(root); return true })
   $('now').hidden = true
   form = choose()
   const [cols, side] = form.split('/').slice(-2), above = side === 'above', x0 = above ? 34 : 262, width = cols * W + (cols - 1) * GX + 32; let y = above ? H + 26 : 0
