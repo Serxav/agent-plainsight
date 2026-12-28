@@ -17,7 +17,7 @@ if [ -x "$engine" ]; then run "$@"; fi
 
 from="https://github.com/Serxav/agent-plainsight/releases/download/v$version"
 mkdir -p "$keep"; new="$(mktemp -d "$keep/new.XXXXXX")"; trap 'rm -rf "$new"' EXIT
-get() { curl -fsSL --proto '=https' --retry 2 -o "$new/$1" "$from/$1"; }
+get() { curl -fsSL --proto '=https' -o "$new/$1" "$from/$1" && [ -s "$new/$1" ]; }   # no --retry: on a Mac it hides the failure
 ok=yes; get "$name" || ok=no
 if [ $ok = yes ]; then get SHA256SUMS || ok=no; fi
 if [ $ok = no ]; then echo "Agent Plainsight: the engine could not be downloaded from $from" >&2; exit 1; fi
