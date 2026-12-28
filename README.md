@@ -219,7 +219,7 @@ Their format is not documented, so a future version may need an update here. If 
 <summary><b>Which languages does it speak?</b></summary>
 <br>
 
-English and Spanish, in light and dark.
+English. For Spanish, press **ES** at the top right: it remembers your choice. Both in light and dark.
 
 </details>
 

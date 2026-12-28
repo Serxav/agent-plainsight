@@ -68,6 +68,12 @@ test('an agent that says it finished with its last tests failing is pointed out'
   assert.equal(by(/basket/).red, null, 'it failed twice, but the last tests passed')
 })
 
+test('it speaks English until the person chooses another language, whatever the computer speaks', async () => {
+  Object.defineProperty(globalThis, 'navigator', { value: { language: 'es-ES' }, configurable: true })
+  const words = await import(new URL('../web/text.js', import.meta.url)); assert.equal(words.lang, 'en'); assert.equal(words.t('today'), 'Today')
+  globalThis.document = { documentElement: {} }; words.setLang('es'); assert.equal(words.t('today'), 'Hoy')
+})
+
 test('the team, and the choices that survive a restart', async () => {
   const r = (await (await w.get('team?mode=en')).json()).find((x) => x.type === 'reviewer')
   assert.deepEqual(r.tools, ['Read', 'Grep', 'Edit', 'Bash', 'WebFetch']); assert.match(r.body, /Miga/)

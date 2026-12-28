@@ -148,8 +148,8 @@ const es = {
   },
 }
 const ALL = { en, es }
-export let lang = (navigator.language?.startsWith('es') ? 'es' : 'en')
-export const setLang = (l) => { lang = l; document.documentElement.lang = l }
+export let lang = 'en'   // always, until the person chooses another one
+export const setLang = (l) => { lang = l; document.documentElement.lang = l; globalThis.webkit?.messageHandlers?.plainsight?.postMessage({ kind: 'lang', text: l }) }   // the menus of the Mac app follow
 export const t = (k, v) => { const s = ALL[lang][k]; return v && typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, x) => v[x]) : s }
 export const LINE = '/plugin install agent-plainsight --marketplace Serxav/agent-plainsight'
 export const LINE_CODEX = 'codex plugin marketplace add Serxav/agent-plainsight; codex plugin add agent-plainsight@plainsight'
