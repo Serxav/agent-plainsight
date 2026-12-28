@@ -5,7 +5,7 @@ import UserNotifications
 import WebKit
 
 let env = ProcessInfo.processInfo.environment
-let spanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+var spanish = false   // English until the window says that the person chose Spanish
 func say(_ en: String, _ es: String) -> String { spanish ? es : en }
 func hex(_ v: Int) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
 let desk = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? hex(0x17181a) : hex(0xecedee) }
@@ -55,6 +55,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     let text = b["text"] as? String ?? ""
     switch kind {
     case "theme": window.appearance = NSAppearance(named: text == "light" ? .aqua : .darkAqua)
+    case "lang": if spanish != (text == "es") { spanish.toggle(); menus() }
     case "front": window.deminiaturize(nil); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     case "ask":
       UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in
@@ -90,13 +91,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
 let app = NSApplication.shared, delegate = App()
 app.delegate = delegate; app.setActivationPolicy(.regular)
-let bar = NSMenu()
+var bar = NSMenu()
 func menu(_ title: String, _ items: [(String, Selector, String)]) {
   let top = NSMenuItem(), m = NSMenu(title: title); for i in items { m.addItem(withTitle: i.0, action: i.1, keyEquivalent: i.2) }
   top.submenu = m; bar.addItem(top)
 }
-menu("Agent Plainsight", [(say("Hide", "Ocultar"), #selector(NSApplication.hide(_:)), "h"), (say("Quit", "Salir"), #selector(NSApplication.terminate(_:)), "q")])
-menu(say("Edit", "Edición"), [(say("Cut", "Cortar"), #selector(NSText.cut(_:)), "x"), (say("Copy", "Copiar"), #selector(NSText.copy(_:)), "c"), (say("Paste", "Pegar"), #selector(NSText.paste(_:)), "v"), (say("Select all", "Seleccionar todo"), #selector(NSText.selectAll(_:)), "a")])
-menu(say("Window", "Ventana"), [(say("Reload", "Actualizar"), #selector(App.reload), "r"), (say("Minimize", "Minimizar"), #selector(NSWindow.performMiniaturize(_:)), "m"), (say("Full screen", "Pantalla completa"), #selector(NSWindow.toggleFullScreen(_:)), "f"), (say("Close", "Cerrar"), #selector(NSWindow.performClose(_:)), "w")])
-app.mainMenu = bar
+func menus() {
+  bar = NSMenu()
+  menu("Agent Plainsight", [(say("Hide", "Ocultar"), #selector(NSApplication.hide(_:)), "h"), (say("Quit", "Salir"), #selector(NSApplication.terminate(_:)), "q")])
+  menu(say("Edit", "Edición"), [(say("Cut", "Cortar"), #selector(NSText.cut(_:)), "x"), (say("Copy", "Copiar"), #selector(NSText.copy(_:)), "c"), (say("Paste", "Pegar"), #selector(NSText.paste(_:)), "v"), (say("Select all", "Seleccionar todo"), #selector(NSText.selectAll(_:)), "a")])
+  menu(say("Window", "Ventana"), [(say("Reload", "Actualizar"), #selector(App.reload), "r"), (say("Minimize", "Minimizar"), #selector(NSWindow.performMiniaturize(_:)), "m"), (say("Full screen", "Pantalla completa"), #selector(NSWindow.toggleFullScreen(_:)), "f"), (say("Close", "Cerrar"), #selector(NSWindow.performClose(_:)), "w")])
+  app.mainMenu = bar
+}
+menus()
 app.run()
