@@ -1,6 +1,6 @@
 {
   "name": "agent-plainsight",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A local window that shows what your agents did, where they failed, why, and what it cost, in plain words. To open it, ask: open the Agent Plainsight window.",
   "author": { "name": "Serxav" },
   "homepage": "https://github.com/Serxav/agent-plainsight",

@@ -2,7 +2,7 @@
 # Starts the engine for this computer. The first time it downloads it from this project's releases and checks its fingerprint.
 # With --where it only says where the engine is.
 set -eu
-version=0.1.0
+version=0.1.1
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 run() { if [ "${1:-}" = --where ]; then echo "$engine"; exit 0; fi; exec "$engine" "$@"; }
 
