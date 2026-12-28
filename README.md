@@ -213,7 +213,7 @@ English and Spanish, in light and dark.
 
 ## Contributing
 
-You need [Rust](https://rustup.rs) and [Node](https://nodejs.org) 22 or newer, only for the tests. `engine/` is the program, `web/` the window (no build step) and `app/` the Mac app. After any change:
+To build it you need [Rust](https://rustup.rs); to run every test, also [Node](https://nodejs.org) 22 or newer. `engine/` is the program, `web/` the window (no build step) and `app/` the Mac app. After any change:
 
 ```
 cd engine && cargo test && cargo build --release && cd .. && node --test
