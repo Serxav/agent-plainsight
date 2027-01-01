@@ -20,7 +20,7 @@ serde_json = { version = "1", features = ["raw_value", "preserve_order"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [profile.release]
 lto = true
